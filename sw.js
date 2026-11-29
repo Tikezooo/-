@@ -1,4 +1,4 @@
-sw.js
+const CACHE_NAME = 'lettuce-manager-v1';
 const ASSETS = [
   './',
   './index.html',

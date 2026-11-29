@@ -1,0 +1,2037 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>水耕レタス ローテーション＆播種判断支援システム (全962枚)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans JP', sans-serif;
+      background-color: #0f172a;
+      color: #f8fafc;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: contain;
+    }
+
+    /* パネルグリッドの超コンパクト表示・タッチ最適化 */
+    .panel-cell {
+      height: 5.5px;
+      min-height: 5.5px;
+      border-radius: 1px;
+      transition: transform 0.08s ease, opacity 0.1s ease;
+      cursor: pointer;
+      position: relative;
+    }
+    @media (min-width: 640px) {
+      .panel-cell {
+        height: 7.5px;
+        min-height: 7.5px;
+        border-radius: 1.5px;
+      }
+    }
+    .panel-cell:hover {
+      transform: scaleX(1.35) scaleY(1.6);
+      z-index: 30;
+      box-shadow: 0 0 0 1px #ffffff;
+    }
+
+    /* 状態カラー定義 */
+    .st-empty { background-color: #1e293b; border: 0.5px solid #334155; }
+    .st-primary { background-color: #38bdf8; } /* 1次定植中 (64穴) */
+    .st-secondary { background-color: #22c55e; } /* 2次定植中 (12株) */
+    .st-harvest { background-color: #facc15; } /* 収穫適期 */
+    .st-delay { background-color: #f97316; } /* 遅延警告 */
+    .st-risk { background-color: #ef4444; } /* 廃棄リスク・老化警告 */
+
+    /* 部分定植（端数パネル）の斜線表現 */
+    .st-partial {
+      background-image: repeating-linear-gradient(
+        45deg,
+        rgba(15, 23, 42, 0.55),
+        rgba(15, 23, 42, 0.55) 2px,
+        transparent 2px,
+        transparent 4px
+      );
+    }
+
+    /* 選択中・次回開始位置のハイライト */
+    .panel-cursor {
+      box-shadow: 0 0 0 1.5px #f43f5e, 0 0 6px #f43f5e !important;
+      z-index: 25;
+    }
+    .panel-selected {
+      box-shadow: 0 0 0 1.5px #ffffff, 0 0 8px #ffffff !important;
+      z-index: 26;
+    }
+
+    /* カスタムスクロールバー */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+
+    /* トースト通知アニメーション */
+    @keyframes slideUp {
+      from { transform: translateY(100%); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .toast-enter { animation: slideUp 0.2s ease-out forwards; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col select-none pb-20 sm:pb-6">
+
+  <!-- トップヘッダー -->
+  <header class="bg-slate-900/95 border-b border-slate-800 sticky top-0 z-40 backdrop-blur px-3 py-2">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <div class="w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-bold text-sm">
+          🥬
+        </div>
+        <div>
+          <h1 class="text-sm sm:text-base font-bold text-white leading-tight flex items-center gap-1.5">
+            水耕レタス 栽培ローテーション支援
+            <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-medium">全962枚 / 16列</span>
+          </h1>
+          <p class="text-[11px] text-slate-400 hidden sm:block">1次(64穴:1-2列) ・ 2次(12株:3-16列) ・ 下からNo.1採番</p>
+        </div>
+      </div>
+
+      <!-- 基準日＆クイックアクション -->
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <div class="flex items-center bg-slate-800 border border-slate-700 rounded-lg px-2 py-1">
+          <span class="text-[10px] text-slate-400 mr-1">基準日:</span>
+          <input type="date" id="baseDateInput" class="bg-transparent text-xs text-white font-medium focus:outline-none w-28" />
+        </div>
+        <button onclick="openPlantingModal('continue')" class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-bold px-3 py-2 rounded-lg shadow-lg shadow-emerald-950/50 flex items-center gap-1 transition">
+          <span>＋ 定植入力</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-2 sm:px-4 pt-2.5 space-y-3">
+
+    <!-- KPIサマリーバー（スマホ2列 / PC4列） -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-2" id="kpiSection">
+      <!-- KPI 1: 全体＆ゾーン別稼働率 -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-2.5 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] text-slate-400 font-medium">全体稼働率 (962枚)</span>
+          <span id="kpiTotalRate" class="text-base sm:text-lg font-bold text-emerald-400">0.0%</span>
+        </div>
+        <div class="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden my-1.5">
+          <div id="kpiTotalBar" class="bg-emerald-500 h-full transition-all duration-300" style="width: 0%"></div>
+        </div>
+        <div class="flex justify-between text-[10px] text-slate-400">
+          <span>1次: <strong id="kpiPriRate" class="text-sky-400">0%</strong> (100枚)</span>
+          <span>2次: <strong id="kpiSecRate" class="text-emerald-400">0%</strong> (862枚)</span>
+        </div>
+      </div>
+
+      <!-- KPI 2: パネル稼働内訳 -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-2.5 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] text-slate-400 font-medium">定植済 / 空きパネル</span>
+          <span class="text-xs font-bold text-white"><span id="kpiUsedCount" class="text-emerald-400 text-base">0</span> <span class="text-slate-500">/</span> <span id="kpiEmptyCount" class="text-slate-300">962</span>枚</span>
+        </div>
+        <div class="grid grid-cols-3 gap-1 mt-1.5 text-center text-[10px]">
+          <div class="bg-slate-800/80 rounded py-0.5 px-1">
+            <span class="text-slate-400 block">収穫適期</span>
+            <strong id="kpiHarvestPanels" class="text-yellow-400">0枚</strong>
+          </div>
+          <div class="bg-slate-800/80 rounded py-0.5 px-1">
+            <span class="text-slate-400 block">遅延中</span>
+            <strong id="kpiDelayPanels" class="text-orange-400">0枚</strong>
+          </div>
+          <div class="bg-slate-800/80 rounded py-0.5 px-1">
+            <span class="text-slate-400 block">端数パネル</span>
+            <strong id="kpiPartialPanels" class="text-sky-300">0枚</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI 3: 実残存株数（見込み収穫） -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-2.5 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] text-slate-400 font-medium">2次定植 実残存株数</span>
+          <span id="kpiSecPlants" class="text-base sm:text-lg font-bold text-white">0 <span class="text-xs font-normal text-slate-400">株</span></span>
+        </div>
+        <div class="text-[10px] text-slate-400 mt-1 flex justify-between items-center">
+          <span>1次育苗中: <strong id="kpiPriPlants" class="text-sky-400">0株</strong></span>
+          <span>欠株ロス: <strong id="kpiLossPlants" class="text-rose-400">0株</strong></span>
+        </div>
+        <div class="text-[10px] text-emerald-400/90 mt-0.5 truncate" id="kpiNextHarvestInfo">
+          直近収穫予定: -
+        </div>
+      </div>
+
+      <!-- KPI 4: 今週の推奨播種＆廃棄リスク -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-2.5 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] text-slate-400 font-medium">今週の推奨播種数</span>
+          <span id="kpiRecSow" class="text-base sm:text-lg font-bold text-amber-400">0 <span class="text-xs font-normal text-slate-400">株</span></span>
+        </div>
+        <div class="flex items-center justify-between text-[10px] mt-1">
+          <span class="text-slate-400">2次定植可能枠(7日内): <strong id="kpiFreeSlots7d" class="text-white">0枚</strong></span>
+        </div>
+        <div id="kpiRiskBadge" class="mt-1 text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 truncate">
+          廃棄リスク: 正常範囲
+        </div>
+      </div>
+    </section>
+
+    <!-- ナビゲーションタブ（スマホでも片手で切替可能） -->
+    <nav class="flex bg-slate-900 p-1 rounded-xl border border-slate-800 gap-1 overflow-x-auto">
+      <button onclick="switchTab('map')" id="tab-map" class="tab-btn flex-1 py-2 px-3 rounded-lg text-xs font-bold bg-emerald-600 text-white shadow transition whitespace-nowrap">
+        🗺️ ハウス全体図 (962枚)
+      </button>
+      <button onclick="switchTab('lots')" id="tab-lots" class="tab-btn flex-1 py-2 px-3 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition whitespace-nowrap">
+        🌱 ロット・遅延管理
+      </button>
+      <button onclick="switchTab('season')" id="tab-season" class="tab-btn flex-1 py-2 px-3 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition whitespace-nowrap">
+        ⚠️ 季節移行・廃棄予測
+      </button>
+      <button onclick="switchTab('export')" id="tab-export" class="tab-btn flex-1 py-2 px-3 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition whitespace-nowrap">
+        📊 CSV/TSV出力
+      </button>
+    </nav>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 1: ハウス全体図面＆クイック定植バー -->
+    <!-- ===================================================================== -->
+    <div id="view-map" class="space-y-2.5">
+
+      <!-- 凡例＆次回定植カーソル表示バー -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2">
+        <!-- ステータス凡例 -->
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] sm:text-xs">
+          <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-sm st-empty inline-block"></i>空き</span>
+          <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-sm st-primary inline-block"></i>1次(64穴)</span>
+          <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-sm st-secondary inline-block"></i>2次(12株)</span>
+          <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-sm st-harvest inline-block"></i>収穫適期</span>
+          <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-sm st-delay inline-block"></i>遅延警告</span>
+          <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-sm st-risk inline-block"></i>廃棄リスク</span>
+          <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-sm bg-emerald-500 st-partial inline-block"></i>端数(部分)</span>
+        </div>
+
+        <!-- 次回続き位置インジケータ -->
+        <div class="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-[11px]">
+          <span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
+          <span class="text-slate-400">次回続き:</span>
+          <strong id="cursorIndicatorText" class="text-rose-400 font-mono">3列目 No.1</strong>
+          <button onclick="openPlantingModal('continue')" class="ml-1 text-[10px] bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 px-2 py-0.5 rounded font-bold">
+            続きから定植
+          </button>
+        </div>
+      </div>
+
+      <!-- ハウス図面コンテナ（1画面俯瞰・16列左→右・下からNo.1採番） -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-2 sm:p-3 overflow-hidden">
+        <!-- ハウス上部ヘッダ（ゾーンラベル） -->
+        <div class="grid gap-[2px] sm:gap-1 mb-1 text-center text-[9px] sm:text-[10px] font-bold" style="grid-template-columns: 24px repeat(16, minmax(0, 1fr));">
+          <div></div>
+          <div class="col-span-12 bg-emerald-950/70 text-emerald-300 border border-emerald-800/50 rounded py-0.5 truncate">
+            2次定植ゾーン (12株 / 3〜16列: 3→16循環)
+          </div>
+          <div class="col-span-2 bg-teal-950/70 text-teal-300 border border-teal-800/50 rounded py-0.5 truncate">
+            2次(50)
+          </div>
+          <div class="col-span-2 bg-sky-950/70 text-sky-300 border border-sky-800/50 rounded py-0.5 truncate">
+            1次(64穴)
+          </div>
+        </div>
+
+        <!-- 列番号ヘッダ (16列目 ← ... → 1列目：下部の16列グリッドと完全同一トラック幅で整列) -->
+        <div id="colHeadersRow" class="grid gap-[2px] sm:gap-1 mb-1 text-center font-mono text-[9px] sm:text-[11px] font-bold items-center" style="grid-template-columns: 24px repeat(16, minmax(0, 1fr));">
+          <div class="text-slate-500 text-[8px] text-right pr-1">No</div>
+          <!-- JSで16〜1列のヘッダセルを直接挿入 -->
+        </div>
+
+        <!-- メインベッドグリッド領域 -->
+        <!-- 左端の目盛り + 16列のベッド（下揃え・下からNo.1） -->
+        <div class="relative bg-slate-950/90 border border-slate-800 rounded-lg p-1 sm:p-1.5">
+          <div class="grid gap-[2px] sm:gap-1 items-end" style="grid-template-columns: 24px repeat(16, minmax(0, 1fr));" id="houseBedGrid">
+            <!-- 左端のパネル番号目盛り（上から66〜下1） -->
+            <div id="rowScaleAxis" class="flex flex-col justify-between text-[8px] sm:text-[9px] font-mono text-slate-500 text-right pr-1 select-none">
+              <!-- JSで生成 -->
+            </div>
+            <!-- 16列分のカラムコンテナ（JSで16〜1列を生成） -->
+          </div>
+
+          <!-- ハウス下部付帯設備レイアウト（左下：出入口 / 右下1〜4列直下：育苗ラック・養液タンクエリア） -->
+          <div class="grid gap-[2px] sm:gap-1 mt-1.5 items-stretch" style="grid-template-columns: 24px repeat(16, minmax(0, 1fr));">
+            <div></div>
+            <!-- 左下：出入口 (16〜14列の下) -->
+            <div class="col-span-3 bg-amber-500/15 border border-amber-500/40 rounded-md px-1 py-1.5 flex items-center justify-center gap-1 text-amber-300">
+              <span class="text-xs">🚪</span>
+              <span class="text-[9px] sm:text-[11px] font-bold tracking-tight">出入口</span>
+            </div>
+
+            <!-- 中央通路スペース (13〜5列の下) -->
+            <div class="col-span-9 border border-dashed border-slate-800 rounded-md flex items-center justify-center text-[8px] sm:text-[9px] text-slate-500 py-1 px-1 text-center">
+              ← 3列目から定植開始 → 16列目満杯後3列目へ循環 (下端がNo.1) →
+            </div>
+
+            <!-- 右下：1〜4列目（50枚列）の下側「育苗ラック・養液タンクエリア」 -->
+            <div class="col-span-4 bg-sky-500/15 border border-sky-500/40 rounded-md px-1 py-1 flex flex-col items-center justify-center text-center">
+              <div class="flex items-center gap-1 text-sky-300 font-bold text-[9px] sm:text-[11px] leading-tight">
+                <span>🌱 育苗ラック・養液タンク</span>
+              </div>
+              <span class="text-[8px] sm:text-[9px] text-sky-400/80">1〜4列(50枚)下部エリア</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 図面下のクイック操作フッター -->
+        <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div class="flex items-center gap-1.5">
+            <button onclick="openPlantingModal('custom')" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-2.5 py-1.5 rounded-lg font-medium transition">
+              📍 列・番号を指定して定植
+            </button>
+            <button onclick="autoAdvanceSimulationDay()" class="bg-indigo-950/80 hover:bg-indigo-900 text-indigo-300 border border-indigo-700/50 px-2.5 py-1.5 rounded-lg font-medium transition">
+              ⏩ 基準日を+1日進める
+            </button>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button onclick="confirmAction('demo')" class="text-slate-400 hover:text-white px-2 py-1 rounded text-[10px] underline">
+              デモデータ再読込
+            </button>
+            <button onclick="confirmAction('clear')" class="text-rose-400 hover:text-rose-300 px-2 py-1 rounded text-[10px] underline">
+              全パネル空きリセット
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 4: スプレッドシート用 CSV / TSV 出力 & 貼り付けインポート -->
+    <!-- ===================================================================== -->
+    <div id="view-export" class="hidden space-y-3">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-bold text-white">📊 スプレッドシート双方向連携 (CSV / TSV 出力＆貼付反映)</h2>
+            <p class="text-[11px] text-slate-400">スプレッドシートへTSVコピーして定植場所やロットを編集し、そのまま貼り付けて図面へ一括反映できます。</p>
+          </div>
+          <div class="flex gap-1.5">
+            <button onclick="copyTSVToClipboard()" class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-bold px-3 py-2 rounded-lg shadow flex items-center gap-1 transition">
+              <span>📋 TSVコピー (貼付用)</span>
+            </button>
+            <button onclick="downloadCSVFile()" class="bg-sky-600 hover:bg-sky-500 active:scale-95 text-white text-xs font-bold px-3 py-2 rounded-lg shadow flex items-center gap-1 transition">
+              <span>⬇️ CSVダウンロード</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 出力フォーマット切替 -->
+        <div class="flex flex-wrap gap-2 items-center bg-slate-950 p-2 rounded-lg border border-slate-800">
+          <span class="text-xs text-slate-400">出力データ種別:</span>
+          <label class="flex items-center gap-1.5 text-xs text-white cursor-pointer bg-slate-800 px-2.5 py-1 rounded">
+            <input type="radio" name="exportType" value="panels" checked onchange="refreshExportPreview()" class="accent-emerald-500" />
+            <span>① パネル全962枚明細データ (次回位置情報付)</span>
+          </label>
+          <label class="flex items-center gap-1.5 text-xs text-white cursor-pointer bg-slate-800 px-2.5 py-1 rounded">
+            <input type="radio" name="exportType" value="lots" onchange="refreshExportPreview()" class="accent-emerald-500" />
+            <span>② ロット別・稼働率サマリー</span>
+          </label>
+        </div>
+
+        <!-- プレビューテキストエリア -->
+        <div>
+          <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+            <span>データプレビュー (先頭30行表示 / 出力時は全962枚＋次回座標を出力)</span>
+            <span id="exportRowCount">全 962 行</span>
+          </div>
+          <textarea id="exportPreviewBox" readonly rows="8" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 font-mono text-[11px] text-slate-300 focus:outline-none"></textarea>
+        </div>
+
+        <!-- スプレッドシートからのインポート（貼り付け反映）エリア -->
+        <div class="pt-3 border-t border-slate-800 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-xs font-bold text-amber-300">📥 スプレッドシートからの定植データ貼り付け反映 (TSV / CSV)</h3>
+              <p class="text-[10px] text-slate-400">
+                スプレッドシートで編集した行（例: <code class="text-slate-300">列番号, パネルNo, ロットID, 定植日, 実残存株数</code> または出力TSVそのまま）を貼り付けて反映できます。
+              </p>
+            </div>
+            <button onclick="importFromSpreadsheetText()" class="bg-amber-600 hover:bg-amber-500 active:scale-95 text-white text-xs font-bold px-3 py-2 rounded-lg shadow transition">
+              ✨ 貼り付けデータを図面に反映
+            </button>
+          </div>
+          <textarea id="importPasteBox" rows="5" placeholder="ここにGoogleスプレッドシートやExcelからコピーしたセル範囲を貼り付けてください...&#10;例（タブ区切り・カンマ区切り両対応）:&#10;3	1	LOT-1110	2026-11-29	12&#10;3	2	LOT-1110	2026-11-29	12" class="w-full bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-lg p-2.5 font-mono text-[11px] text-white focus:outline-none"></textarea>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ======================================================================= -->
+  <!-- モーダル 1: パネル一括・続き・部分定植入力モーダル -->
+  <!-- ======================================================================= -->
+  <div id="plantingModal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-slate-900 border border-slate-700 w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl p-4 space-y-3.5 max-h-[92vh] overflow-y-auto shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+        <h3 class="text-base font-bold text-white flex items-center gap-1.5">
+          <span>🌱 パネル定植入力</span>
+          <span id="plantModalBadge" class="text-[10px] bg-rose-500/20 text-rose-300 border border-rose-500/40 px-2 py-0.5 rounded">前回の続き</span>
+        </h3>
+        <button onclick="closeModal('plantingModal')" class="text-slate-400 hover:text-white p-1 text-lg leading-none">✕</button>
+      </div>
+
+      <!-- モード切替 -->
+      <div class="grid grid-cols-2 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+        <button type="button" onclick="setPlantModalMode('continue')" id="btnModeContinue" class="py-1.5 text-xs font-bold rounded-lg bg-emerald-600 text-white">
+          前回の続きから自動配置
+        </button>
+        <button type="button" onclick="setPlantModalMode('custom')" id="btnModeCustom" class="py-1.5 text-xs font-bold rounded-lg text-slate-400">
+          任意の列・Noから開始
+        </button>
+      </div>
+
+      <!-- 開始位置設定 -->
+      <div class="grid grid-cols-2 gap-2.5">
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1">開始列 (3→16循環 / 1〜2列1次)</label>
+          <select id="plantStartCol" onchange="onPlantStartColChange()" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white font-bold">
+            <!-- JSで1〜16列を生成 -->
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1">開始パネル番号 (下からNo.1)</label>
+          <input type="number" id="plantStartNo" min="1" max="66" value="1" oninput="updatePlantSummaryPreview()" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white font-bold" />
+        </div>
+      </div>
+
+      <!-- ゾーン自動判定表示 -->
+      <div id="plantZoneBanner" class="bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs flex items-center justify-between">
+        <span class="text-slate-400">進行ルール:</span>
+        <strong id="plantZoneSpec" class="text-emerald-400">2次定植 (3→4→...→16列→3列循環)</strong>
+      </div>
+
+      <!-- ロット選択＆定植日 -->
+      <div class="grid grid-cols-2 gap-2.5">
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1">栽培ロット選択</label>
+          <select id="plantLotSelect" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white">
+            <!-- JSで生成 -->
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1">定植日</label>
+          <input type="date" id="plantDateInput" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white" />
+        </div>
+      </div>
+
+      <!-- 定植枚数＆部分定植（端数パネル対応） -->
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <label class="text-xs font-bold text-white">満杯定植するパネル枚数</label>
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="adjustPlantCount(-1)" class="w-7 h-7 rounded bg-slate-800 text-white font-bold">-</button>
+            <input type="number" id="plantFullCount" min="0" max="862" value="10" oninput="updatePlantSummaryPreview()" class="w-16 bg-slate-800 border border-slate-700 rounded-lg py-1 text-center text-sm font-bold text-emerald-400" />
+            <button type="button" onclick="adjustPlantCount(1)" class="w-7 h-7 rounded bg-slate-800 text-white font-bold">+</button>
+            <button type="button" onclick="adjustPlantCount(10)" class="px-2 h-7 rounded bg-slate-800 text-xs text-slate-300">+10</button>
+          </div>
+        </div>
+
+        <!-- 作業途中の部分定植（端数1枚） -->
+        <div class="pt-2 border-t border-slate-800">
+          <div class="flex items-center justify-between mb-1">
+            <label class="text-xs text-amber-300 font-medium flex items-center gap-1">
+              <span>✂️ 最後の1枚の端数株数 (作業途中・部分定植)</span>
+            </label>
+            <span class="text-[10px] text-slate-400">0 = 端数なし</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <input type="range" id="plantPartialSlider" min="0" max="11" value="0" oninput="syncPartialInput(this.value)" class="flex-1 accent-amber-500" />
+            <input type="number" id="plantPartialCount" min="0" max="63" value="0" oninput="syncPartialSlider(this.value)" class="w-14 bg-slate-800 border border-slate-700 rounded py-1 text-center text-xs font-bold text-amber-300" />
+            <span class="text-xs text-slate-400">株</span>
+          </div>
+        </div>
+
+        <!-- 列またぎ・循環オプション -->
+        <div class="space-y-1.5 pt-1">
+          <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+            <input type="checkbox" id="plantAutoWrapCol" checked onchange="updatePlantSummaryPreview()" class="accent-emerald-500 w-4 h-4 rounded" />
+            <span>上端到達時に次列No.1へ自動送り（16列満杯後は3列目へ循環）</span>
+          </label>
+          <label class="flex items-center gap-2 text-xs text-sky-300 cursor-pointer">
+            <input type="checkbox" id="plantSkipOccupied" checked onchange="updatePlantSummaryPreview()" class="accent-sky-500 w-4 h-4 rounded" />
+            <span>循環時にすでに定植済みのパネルを自動スキップして空き枠に配置</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- 配置プレビューサマリー -->
+      <div id="plantPreviewBox" class="bg-emerald-950/40 border border-emerald-800/50 rounded-lg p-2.5 text-xs text-emerald-200">
+        <!-- JSで更新 -->
+      </div>
+
+      <div class="flex gap-2 pt-1">
+        <button type="button" onclick="closeModal('plantingModal')" class="flex-1 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">
+          キャンセル
+        </button>
+        <button type="button" onclick="executeBatchPlanting()" class="flex-2 w-2/3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-lg">
+          この内容でパネルに定植確定
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- モーダル 2: 個別パネルタップ編集ポップアップ -->
+  <!-- ======================================================================= -->
+  <div id="panelEditModal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-slate-900 border border-slate-700 w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl p-4 space-y-3 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+        <div>
+          <h3 id="editPanelTitle" class="text-base font-bold text-white">パネル詳細編集</h3>
+          <p id="editPanelSubtitle" class="text-[11px] text-slate-400">ゾーン情報</p>
+        </div>
+        <button onclick="closeModal('panelEditModal')" class="text-slate-400 hover:text-white p-1 text-lg">✕</button>
+      </div>
+
+      <!-- 空きパネルタップ時に即座に一括定植画面へ飛べるバナー -->
+      <div id="emptyQuickStartBanner" class="hidden bg-emerald-950/60 border border-emerald-500/40 rounded-xl p-2.5 flex items-center justify-between gap-2">
+        <div class="text-xs text-emerald-200">
+          <strong class="block text-emerald-300">🌱 ここは空きパネルです</strong>
+          <span>この位置から連続定植を開始できます</span>
+        </div>
+        <button type="button" onclick="startBatchPlantingFromCurrentPanel()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-2 rounded-lg shadow whitespace-nowrap">
+          ここから連続定植 →
+        </button>
+      </div>
+
+      <div class="space-y-2.5 text-xs">
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1">割り当てロット</label>
+          <select id="editPanelLot" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-2 text-white">
+            <option value="">（空きパネル）</option>
+          </select>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">定植日</label>
+            <input type="date" id="editPanelDate" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-2 text-white" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">定植時株数 (定格 <span id="editPanelCapacity">12</span>)</label>
+            <input type="number" id="editPanelPlanted" min="0" max="64" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-2 text-white font-bold" />
+          </div>
+        </div>
+
+        <!-- 実残存株数（欠株・枯死減算） -->
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-2.5">
+          <div class="flex justify-between items-center mb-1">
+            <label class="text-slate-300 font-bold">現在の実残存株数 (欠株・枯死反映)</label>
+            <span id="editPanelLossText" class="text-[10px] text-rose-400">欠株: 0株</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="adjustEditSurviving(-1)" class="w-8 h-8 rounded-lg bg-rose-950 border border-rose-800 text-rose-300 font-bold">-1</button>
+            <input type="number" id="editPanelSurviving" min="0" max="64" oninput="updateEditLossDisplay()" class="flex-1 bg-slate-800 border border-slate-700 rounded-lg py-1.5 text-center text-sm font-bold text-emerald-400" />
+            <button type="button" onclick="adjustEditSurviving(1)" class="w-8 h-8 rounded-lg bg-slate-800 text-white font-bold">+1</button>
+          </div>
+        </div>
+
+        <!-- 収穫予定日表示 -->
+        <div class="flex justify-between items-center bg-slate-800/60 px-3 py-2 rounded-lg">
+          <span class="text-slate-400">算出収穫予定日 (遅延反映):</span>
+          <strong id="editPanelHarvestDate" class="text-yellow-400 font-mono">-</strong>
+        </div>
+
+        <!-- クイックアクションボタン -->
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button type="button" onclick="setCursorToCurrentPanel()" class="py-2 px-2 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 font-bold text-[11px]">
+            📍 ここを次回開始位置にセット
+          </button>
+          <button type="button" onclick="harvestSinglePanel()" class="py-2 px-2 rounded-lg bg-yellow-500/15 border border-yellow-500/40 text-yellow-300 font-bold text-[11px]">
+            ✂️ 収穫完了 (空きに戻す)
+          </button>
+        </div>
+
+        <!-- 1次パネルの場合のみ：2次定植へ移植ボタン -->
+        <div id="transplantActionRow" class="hidden">
+          <button type="button" onclick="transplantPrimaryToSecondary()" class="w-full py-2 rounded-lg bg-sky-600/20 border border-sky-500/50 text-sky-300 font-bold text-xs">
+            🔄 この1次パネル(最大64株)を2次ベッド空き枠へ移植展開
+          </button>
+        </div>
+      </div>
+
+      <div class="flex gap-2 pt-2 border-t border-slate-800">
+        <button type="button" onclick="closeModal('panelEditModal')" class="flex-1 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">閉じる</button>
+        <button type="button" onclick="saveSinglePanelEdit()" class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">保存する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- モーダル 3: 新規ロット追加モーダル -->
+  <!-- ======================================================================= -->
+  <div id="newLotModal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 w-full max-w-md rounded-2xl p-4 space-y-3 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+        <h3 class="text-base font-bold text-white">🌱 新規栽培ロット登録</h3>
+        <button onclick="closeModal('newLotModal')" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <div class="space-y-2.5 text-xs">
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1">ロット名 / 品種名</label>
+          <input type="text" id="newLotName" placeholder="例: フリルレタス L-1129" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-2 text-white" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">播種日</label>
+            <input type="date" id="newLotSowDate" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-2 text-white" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">播種株数 (発芽見込)</label>
+            <input type="number" id="newLotSeeds" value="1800" step="100" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-2 text-white font-bold" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">1次標準日数 (日)</label>
+            <input type="number" id="newLotPriDays" value="14" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-2 text-white" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">2次標準日数 (日)</label>
+            <input type="number" id="newLotSecDays" value="21" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-2 text-white" />
+          </div>
+        </div>
+      </div>
+      <div class="flex gap-2 pt-2">
+        <button onclick="closeModal('newLotModal')" class="flex-1 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">キャンセル</button>
+        <button onclick="createNewLot()" class="flex-1 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">ロットを追加</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- 確認ダイアログモーダル（alert/confirm代替） -->
+  <!-- ======================================================================= -->
+  <div id="confirmModal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 w-full max-w-sm rounded-2xl p-4 space-y-3 shadow-2xl">
+      <h3 id="confirmTitle" class="text-sm font-bold text-white">確認</h3>
+      <p id="confirmMessage" class="text-xs text-slate-300 leading-relaxed"></p>
+      <div class="flex gap-2 pt-1">
+        <button onclick="closeModal('confirmModal')" class="flex-1 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">キャンセル</button>
+        <button id="confirmOkBtn" class="flex-1 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold">実行する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div id="toastContainer" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center gap-2 w-full max-w-sm px-4"></div>
+
+  <script>
+    /**
+     * =========================================================================
+     * 水耕レタス栽培ローテーション・稼働率予測・播種判断支援プロトタイプ
+     * ベッド仕様:
+     *   - 全16列 / 合計962枚
+     *   - 1〜2列目: 各50枚 (計100枚) / 1次定植専用ゾーン (64穴パネル)
+     *   - 3〜4列目: 各50枚 (計100枚) / 2次定植ゾーン (12株パネル)
+     *   - 5〜8列目: 各62枚 (計248枚) / 2次定植ゾーン (12株パネル)
+     *   - 9〜15列目: 各64枚 (計448枚) / 2次定植ゾーン (12株パネル)
+     *   - 16列目: 66枚 (計66枚) / 2次定植ゾーン (12株パネル)
+     *   - 図面向き: 左端=16列目 〜 右端=1列目
+     *   - パネル番号: 下端が No.1、上に向かって No.2, No.3...
+     * =========================================================================
+     */
+
+    const STORAGE_KEY = 'hydro_lettuce_rot_v1';
+
+    // 列ごとのスペック定義 (1〜16列)
+    const COLUMN_SPECS = {};
+    for (let c = 1; c <= 16; c++) {
+      let count = 64;
+      let zone = 'secondary';
+      let capacity = 12;
+      if (c <= 2) {
+        count = 50;
+        zone = 'primary';
+        capacity = 64;
+      } else if (c <= 4) {
+        count = 50;
+      } else if (c <= 8) {
+        count = 62;
+      } else if (c <= 15) {
+        count = 64;
+      } else {
+        count = 66;
+      }
+      COLUMN_SPECS[c] = { col: c, count, zone, capacity };
+    }
+
+    // アプリケーション状態
+    let state = {
+      baseDate: '2026-11-29',
+      cursor: { col: 3, no: 1 }, // 次回続き定植位置
+      lots: [],
+      panels: {}, // key: "col-no" (例: "16-1")
+      season: {
+        preset: 'normal',
+        shiftDays: 0,
+        primaryLimitDays: 18,
+        nurseryStockPlants: 2400
+      }
+    };
+
+    let currentEditingKey = null;
+
+    // -------------------------------------------------------------------------
+    // 日付ユーティリティ
+    // -------------------------------------------------------------------------
+    function addDays(dateStr, days) {
+      const d = new Date(dateStr + 'T00:00:00');
+      d.setDate(d.getDate() + Number(days));
+      return d.toISOString().split('T')[0];
+    }
+
+    function diffDays(startStr, endStr) {
+      const s = new Date(startStr + 'T00:00:00');
+      const e = new Date(endStr + 'T00:00:00');
+      return Math.round((e - s) / (1000 * 60 * 60 * 24));
+    }
+
+    function formatShortDate(dateStr) {
+      if (!dateStr) return '-';
+      const parts = dateStr.split('-');
+      return `${Number(parts[1])}/${Number(parts[2])}`;
+    }
+
+    // -------------------------------------------------------------------------
+    // 初期デモデータ生成（リアルな栽培ローテーション状態を再現）
+    // -------------------------------------------------------------------------
+    function createInitialDemoState() {
+      const base = '2026-11-29';
+      const lots = [
+        {
+          id: 'LOT-1018',
+          name: 'フリルレタス #1018',
+          variety: 'フリルアイス',
+          sowDate: '2026-10-18',
+          sowSeeds: 2400,
+          priDays: 14,
+          secDays: 21,
+          delayDays: 2, // 低温で2日遅延中
+          color: '#facc15'
+        },
+        {
+          id: 'LOT-1025',
+          name: 'フリルレタス #1025',
+          variety: 'フリルアイス',
+          sowDate: '2026-10-25',
+          sowSeeds: 2600,
+          priDays: 14,
+          secDays: 21,
+          delayDays: 0,
+          color: '#22c55e'
+        },
+        {
+          id: 'LOT-1102',
+          name: 'グリーンリーフ #1102',
+          variety: 'ハンサムグリーン',
+          sowDate: '2026-11-02',
+          sowSeeds: 2500,
+          priDays: 14,
+          secDays: 21,
+          delayDays: 1,
+          color: '#10b981'
+        },
+        {
+          id: 'LOT-1110',
+          name: 'フリルレタス #1110',
+          variety: 'フリルアイス',
+          sowDate: '2026-11-10',
+          sowSeeds: 2800,
+          priDays: 14,
+          secDays: 21,
+          delayDays: 0,
+          color: '#34d399'
+        },
+        {
+          id: 'LOT-1118',
+          name: 'フリル育苗 #1118 (1次)',
+          variety: 'フリルアイス',
+          sowDate: '2026-11-18',
+          sowSeeds: 3200,
+          priDays: 14,
+          secDays: 21,
+          delayDays: 0,
+          color: '#38bdf8'
+        },
+        {
+          id: 'LOT-1124',
+          name: 'フリル育苗 #1124 (1次)',
+          variety: 'フリルアイス',
+          sowDate: '2026-11-24',
+          sowSeeds: 2800,
+          priDays: 14,
+          secDays: 21,
+          delayDays: 0,
+          color: '#0ea5e9'
+        }
+      ];
+
+      const panels = {};
+      for (let c = 1; c <= 16; c++) {
+        const spec = COLUMN_SPECS[c];
+        for (let no = 1; no <= spec.count; no++) {
+          panels[`${c}-${no}`] = {
+            col: c,
+            no: no,
+            lotId: null,
+            plantedDate: null,
+            plantedCount: 0,
+            survivingCount: 0
+          };
+        }
+      }
+
+      // 1次定植ゾーン（1〜2列目）に配置
+      // 1列目: No.1〜42 に LOT-1118 (11/25定植)
+      for (let no = 1; no <= 42; no++) {
+        panels[`1-${no}`] = {
+          col: 1, no,
+          lotId: 'LOT-1118',
+          plantedDate: '2026-11-22',
+          plantedCount: 64,
+          survivingCount: no % 9 === 0 ? 62 : 64
+        };
+      }
+      // 2列目: No.1〜35 に LOT-1124 (11/28定植) + No.36は作業途中の端数(40株)
+      for (let no = 1; no <= 35; no++) {
+        panels[`2-${no}`] = {
+          col: 2, no,
+          lotId: 'LOT-1124',
+          plantedDate: '2026-11-28',
+          plantedCount: 64,
+          survivingCount: 64
+        };
+      }
+      panels['2-36'] = {
+        col: 2, no: 36,
+        lotId: 'LOT-1124',
+        plantedDate: '2026-11-28',
+        plantedCount: 40, // 部分定植
+        survivingCount: 40
+      };
+
+      // 2次定植ゾーン（3列目から順に定植され、16列目まで進み、3列目へ循環する現場シナリオ）
+      // 3〜5列目: LOT-1018 (11/06 2次定植 → 収穫適期〜遅延)
+      for (let c = 3; c <= 5; c++) {
+        for (let no = 1; no <= COLUMN_SPECS[c].count; no++) {
+          panels[`${c}-${no}`] = {
+            col: c, no,
+            lotId: 'LOT-1018',
+            plantedDate: '2026-11-06',
+            plantedCount: 12,
+            survivingCount: (no % 7 === 0) ? 11 : 12
+          };
+        }
+      }
+
+      // 6〜9列目: LOT-1025 (11/12 2次定植)
+      for (let c = 6; c <= 9; c++) {
+        for (let no = 1; no <= COLUMN_SPECS[c].count; no++) {
+          panels[`${c}-${no}`] = {
+            col: c, no,
+            lotId: 'LOT-1025',
+            plantedDate: '2026-11-12',
+            plantedCount: 12,
+            survivingCount: (no % 11 === 0) ? 11 : 12
+          };
+        }
+      }
+
+      // 10〜13列目: LOT-1102 (11/19 2次定植)
+      for (let c = 10; c <= 13; c++) {
+        for (let no = 1; no <= COLUMN_SPECS[c].count; no++) {
+          panels[`${c}-${no}`] = {
+            col: c, no,
+            lotId: 'LOT-1102',
+            plantedDate: '2026-11-19',
+            plantedCount: 12,
+            survivingCount: 12
+          };
+        }
+      }
+
+      // 14列目: No.1〜45 まで LOT-1110 (11/26 2次定植)、No.46は端数7株定植
+      for (let no = 1; no <= 45; no++) {
+        panels[`14-${no}`] = {
+          col: 14, no,
+          lotId: 'LOT-1110',
+          plantedDate: '2026-11-26',
+          plantedCount: 12,
+          survivingCount: 12
+        };
+      }
+      panels['14-46'] = {
+        col: 14, no: 46,
+        lotId: 'LOT-1110',
+        plantedDate: '2026-11-26',
+        plantedCount: 7, // 作業途中端数
+        survivingCount: 7
+      };
+
+      return {
+        baseDate: base,
+        cursor: { col: 14, no: 47 }, // 前回の続きは14列目 No.47（16列目まで埋まると3列目へ循環）
+        lots,
+        panels,
+        season: {
+          preset: 'normal',
+          shiftDays: 0,
+          primaryLimitDays: 18,
+          nurseryStockPlants: 2400
+        }
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // ローカルストレージ保存・読込
+    // -------------------------------------------------------------------------
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.warn('Save failed:', e);
+      }
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.panels && Object.keys(parsed.panels).length === 962) {
+            state = parsed;
+            return;
+          }
+        }
+      } catch (e) {
+        console.warn('Load failed:', e);
+      }
+      state = createInitialDemoState();
+      saveState();
+    }
+
+    // -------------------------------------------------------------------------
+    // パネルのステータス・収穫予定日計算ロジック
+    // -------------------------------------------------------------------------
+    function getLotById(lotId) {
+      return state.lots.find(l => l.id === lotId) || null;
+    }
+
+    function computePanelMetrics(panel) {
+      const spec = COLUMN_SPECS[panel.col];
+      if (!panel.lotId || !panel.plantedDate) {
+        return {
+          status: 'empty',
+          statusLabel: '空き',
+          cssClass: 'st-empty',
+          harvestDate: null,
+          daysElapsed: 0,
+          daysRemaining: null,
+          isPartial: false
+        };
+      }
+
+      const lot = getLotById(panel.lotId);
+      const delay = lot ? Number(lot.delayDays || 0) : 0;
+      const seasonShift = Number(state.season.shiftDays || 0);
+      const stdDays = spec.zone === 'primary'
+        ? (lot ? Number(lot.priDays) : 14)
+        : (lot ? Number(lot.secDays) : 21);
+
+      const totalRequiredDays = Math.max(5, stdDays + delay + seasonShift);
+      const harvestDate = addDays(panel.plantedDate, totalRequiredDays);
+      const daysElapsed = diffDays(panel.plantedDate, state.baseDate);
+      const daysRemaining = diffDays(state.baseDate, harvestDate);
+      const isPartial = panel.plantedCount > 0 && panel.plantedCount < spec.capacity;
+
+      let status = spec.zone === 'primary' ? 'primary' : 'secondary';
+      let statusLabel = spec.zone === 'primary' ? '1次定植中' : '2次定植中';
+      let cssClass = spec.zone === 'primary' ? 'st-primary' : 'st-secondary';
+
+      if (spec.zone === 'primary') {
+        // 1次パネルの老化・廃棄リスク判定
+        if (daysElapsed >= state.season.primaryLimitDays) {
+          status = 'risk';
+          statusLabel = '1次老化・廃棄リスク';
+          cssClass = 'st-risk';
+        } else if (daysRemaining <= 0) {
+          status = 'harvest';
+          statusLabel = '2次へ移植適期';
+          cssClass = 'st-harvest';
+        } else if (delay > 0) {
+          status = 'delay';
+          statusLabel = `1次遅延(+${delay}日)`;
+          cssClass = 'st-delay';
+        }
+      } else {
+        // 2次パネルの収穫適期・遅延判定
+        if (daysRemaining < -4) {
+          status = 'risk';
+          statusLabel = '過熟・廃棄リスク';
+          cssClass = 'st-risk';
+        } else if (daysRemaining <= 0) {
+          status = 'harvest';
+          statusLabel = '収穫適期';
+          cssClass = 'st-harvest';
+        } else if (delay > 0) {
+          status = 'delay';
+          statusLabel = `生育遅延(+${delay}日)`;
+          cssClass = 'st-delay';
+        }
+      }
+
+      return {
+        status,
+        statusLabel,
+        cssClass,
+        harvestDate,
+        daysElapsed,
+        daysRemaining,
+        isPartial
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // ハウス全体図面 (16列・下からNo.1) の描画
+    // -------------------------------------------------------------------------
+    function renderHouseMap() {
+      const colHeadersRow = document.getElementById('colHeadersRow');
+      const grid = document.getElementById('houseBedGrid');
+      const scaleAxis = document.getElementById('rowScaleAxis');
+
+      // 列ヘッダ (左端16列目 → 右端1列目) をメイングリッドと全く同じ17トラックに直接配置
+      while (colHeadersRow.children.length > 1) {
+        colHeadersRow.removeChild(colHeadersRow.lastChild);
+      }
+      for (let c = 16; c >= 1; c--) {
+        const isPri = c <= 2;
+        const div = document.createElement('div');
+        div.className = `w-full min-w-0 flex items-center justify-center rounded py-0.5 leading-none tracking-tighter ${
+          isPri ? 'bg-sky-900/70 text-sky-300 border border-sky-700/40' : 'bg-slate-800/90 text-slate-200 border border-slate-700/40'
+        }`;
+        div.innerHTML = `<span>${c}</span><span class="hidden md:inline text-[8px] font-normal ml-[1px]">列</span>`;
+        colHeadersRow.appendChild(div);
+      }
+
+      // 左端の番号目盛り (最大66段: 上から66 → 下端1)
+      scaleAxis.innerHTML = '';
+      const marks = [66, 62, 50, 40, 30, 20, 10, 1];
+      for (let r = 66; r >= 1; r--) {
+        const span = document.createElement('div');
+        span.className = 'panel-cell flex items-center justify-end pr-0.5 leading-none';
+        span.style.background = 'transparent';
+        span.style.border = 'none';
+        if (marks.includes(r)) {
+          span.textContent = r;
+        }
+        scaleAxis.appendChild(span);
+      }
+
+      // 既存の列要素をクリア（scaleAxis以外）
+      while (grid.children.length > 1) {
+        grid.removeChild(grid.lastChild);
+      }
+
+      // 16列目 → 1列目の順で縦カラムを生成（下揃えなので下端がNo.1になる）
+      for (let c = 16; c >= 1; c--) {
+        const spec = COLUMN_SPECS[c];
+        const colWrap = document.createElement('div');
+        colWrap.className = 'w-full min-w-0 flex flex-col gap-[1px] sm:gap-[1.5px] justify-end';
+
+        // 上から spec.count 〜 下端 1 まで積み上げ（結果として下がNo.1）
+        for (let no = spec.count; no >= 1; no--) {
+          const key = `${c}-${no}`;
+          const panel = state.panels[key];
+          const metrics = computePanelMetrics(panel);
+
+          const cell = document.createElement('div');
+          let cls = `panel-cell w-full ${metrics.cssClass}`;
+          if (metrics.isPartial) cls += ' st-partial';
+          if (state.cursor.col === c && state.cursor.no === no) cls += ' panel-cursor';
+          if (currentEditingKey === key) cls += ' panel-selected';
+
+          cell.className = cls;
+          cell.title = `${c}列 No.${no} | ${metrics.statusLabel}` + (panel.lotId ? ` (${panel.lotId}: ${panel.survivingCount}/${spec.capacity}株)` : '');
+          cell.onclick = () => openPanelEditModal(c, no);
+
+          colWrap.appendChild(cell);
+        }
+
+        grid.appendChild(colWrap);
+      }
+
+      // 次回続きカーソル表示更新
+      document.getElementById('cursorIndicatorText').textContent = `${state.cursor.col}列目 No.${state.cursor.no}`;
+    }
+
+    // -------------------------------------------------------------------------
+    // 定植入力モーダル（前回の続き・任意開始・部分定植・3→16→3循環）
+    // -------------------------------------------------------------------------
+    function openPlantingModal(mode = 'continue', customCol = null, customNo = null) {
+      const colSelect = document.getElementById('plantStartCol');
+      colSelect.innerHTML = '';
+      // 2次定植の進行順（3→16列）を先頭に、続いて1次定植（1→2列）を選択しやすく並べる
+      const orderedCols = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 1, 2];
+      orderedCols.forEach(c => {
+        const spec = COLUMN_SPECS[c];
+        const opt = document.createElement('option');
+        opt.value = c;
+        opt.textContent = `${c}列目 (${spec.zone === 'primary' ? '1次64穴' : '2次12株'} / 最大${spec.count}枚)`;
+        colSelect.appendChild(opt);
+      });
+
+      const lotSelect = document.getElementById('plantLotSelect');
+      lotSelect.innerHTML = '';
+      state.lots.forEach(l => {
+        const opt = document.createElement('option');
+        opt.value = l.id;
+        opt.textContent = `${l.name} (播種:${formatShortDate(l.sowDate)})`;
+        lotSelect.appendChild(opt);
+      });
+
+      document.getElementById('plantDateInput').value = state.baseDate;
+      document.getElementById('plantFullCount').value = 12;
+      document.getElementById('plantPartialCount').value = 0;
+      document.getElementById('plantPartialSlider').value = 0;
+
+      setPlantModalMode(mode, customCol, customNo);
+      document.getElementById('plantingModal').classList.remove('hidden');
+    }
+
+    function setPlantModalMode(mode, customCol = null, customNo = null) {
+      const btnCont = document.getElementById('btnModeContinue');
+      const btnCust = document.getElementById('btnModeCustom');
+      const badge = document.getElementById('plantModalBadge');
+
+      if (mode === 'continue') {
+        btnCont.className = 'py-1.5 text-xs font-bold rounded-lg bg-emerald-600 text-white';
+        btnCust.className = 'py-1.5 text-xs font-bold rounded-lg text-slate-400';
+        badge.textContent = `前回の続き (${state.cursor.col}列 No.${state.cursor.no})`;
+        document.getElementById('plantStartCol').value = state.cursor.col;
+        document.getElementById('plantStartNo').value = state.cursor.no;
+      } else {
+        btnCust.className = 'py-1.5 text-xs font-bold rounded-lg bg-emerald-600 text-white';
+        btnCont.className = 'py-1.5 text-xs font-bold rounded-lg text-slate-400';
+        if (customCol !== null && customNo !== null) {
+          document.getElementById('plantStartCol').value = customCol;
+          document.getElementById('plantStartNo').value = customNo;
+          badge.textContent = `指定位置 (${customCol}列 No.${customNo}〜)`;
+        } else {
+          badge.textContent = '任意位置指定';
+        }
+      }
+      onPlantStartColChange();
+    }
+
+    function onPlantStartColChange() {
+      const col = Number(document.getElementById('plantStartCol').value);
+      const spec = COLUMN_SPECS[col];
+      const noInput = document.getElementById('plantStartNo');
+      noInput.max = spec.count;
+      if (Number(noInput.value) > spec.count) noInput.value = spec.count;
+
+      document.getElementById('plantZoneSpec').textContent =
+        spec.zone === 'primary'
+          ? `1次定植 (1→2列→1列循環 / 64穴)`
+          : `2次定植 (3→4→...→16列→3列循環 / 12株)`;
+
+      const maxPartial = spec.capacity - 1;
+      document.getElementById('plantPartialSlider').max = maxPartial;
+      document.getElementById('plantPartialCount').max = maxPartial;
+      if (Number(document.getElementById('plantPartialCount').value) > maxPartial) {
+        document.getElementById('plantPartialCount').value = 0;
+        document.getElementById('plantPartialSlider').value = 0;
+      }
+      updatePlantSummaryPreview();
+    }
+
+    function adjustPlantCount(delta) {
+      const inp = document.getElementById('plantFullCount');
+      inp.value = Math.max(0, Number(inp.value || 0) + delta);
+      updatePlantSummaryPreview();
+    }
+
+    function syncPartialInput(val) {
+      document.getElementById('plantPartialCount').value = val;
+      updatePlantSummaryPreview();
+    }
+
+    function syncPartialSlider(val) {
+      const max = Number(document.getElementById('plantPartialSlider').max);
+      const clamped = Math.max(0, Math.min(max, Number(val || 0)));
+      document.getElementById('plantPartialCount').value = clamped;
+      document.getElementById('plantPartialSlider').value = clamped;
+      updatePlantSummaryPreview();
+    }
+
+    // 配置ターゲットリストを計算（3列→16列→3列循環、下からNo.1順）
+    function computeTargetSequence() {
+      const startCol = Number(document.getElementById('plantStartCol').value);
+      const startNo = Math.max(1, Number(document.getElementById('plantStartNo').value || 1));
+      const fullCount = Number(document.getElementById('plantFullCount').value || 0);
+      const partialCount = Number(document.getElementById('plantPartialCount').value || 0);
+      const autoWrap = document.getElementById('plantAutoWrapCol').checked;
+      const skipOccupied = document.getElementById('plantSkipOccupied').checked;
+
+      const totalPanelsNeeded = fullCount + (partialCount > 0 ? 1 : 0);
+      const startSpec = COLUMN_SPECS[startCol];
+      const isPriZone = startSpec.zone === 'primary';
+
+      // 同ゾーン内の進行順列リスト（1次: 1→2列 / 2次: 3→4→...→16列）
+      const zoneCols = isPriZone ? [1, 2] : [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+      const maxZonePanels = isPriZone ? 100 : 862;
+      const startIdx = zoneCols.indexOf(startCol);
+
+      const targets = [];
+      let curColIdx = startIdx;
+      let curNo = startNo;
+      let stepsChecked = 0;
+      let wrappedToCol3 = false;
+
+      // 次のカーソル追跡用
+      let afterLastColIdx = curColIdx;
+      let afterLastNo = curNo;
+
+      while (targets.length < totalPanelsNeeded && stepsChecked < maxZonePanels) {
+        const c = zoneCols[curColIdx];
+        const maxNo = COLUMN_SPECS[c].count;
+
+        if (curNo <= maxNo) {
+          stepsChecked++;
+          const existing = state.panels[`${c}-${curNo}`];
+          // 最初の1枚目だけは開始指定位置なので空きでなくても上書き可、それ以降はskipOccupiedに従う
+          const canPlace = !skipOccupied || stepsChecked === 1 || !existing.lotId;
+
+          if (canPlace) {
+            const isLastPartial = (targets.length === totalPanelsNeeded - 1) && (partialCount > 0);
+            targets.push({
+              col: c,
+              no: curNo,
+              plants: isLastPartial ? partialCount : startSpec.capacity
+            });
+          }
+
+          // 1ステップ進める
+          curNo++;
+          if (curNo > maxNo) {
+            if (!autoWrap) {
+              afterLastColIdx = curColIdx;
+              afterLastNo = maxNo;
+              break;
+            }
+            curColIdx = (curColIdx + 1) % zoneCols.length;
+            if (!isPriZone && zoneCols[curColIdx] === 3) {
+              wrappedToCol3 = true;
+            }
+            curNo = 1;
+          }
+          afterLastColIdx = curColIdx;
+          afterLastNo = curNo;
+        } else {
+          if (!autoWrap) break;
+          curColIdx = (curColIdx + 1) % zoneCols.length;
+          if (!isPriZone && zoneCols[curColIdx] === 3) {
+            wrappedToCol3 = true;
+          }
+          curNo = 1;
+        }
+      }
+
+      // 次のカーソル位置（空きパネルがあれば最も近い空きパネルへ誘導）
+      let nextCursor = { col: zoneCols[afterLastColIdx], no: afterLastNo };
+      if (skipOccupied) {
+        let probeColIdx = afterLastColIdx;
+        let probeNo = afterLastNo;
+        for (let i = 0; i < maxZonePanels; i++) {
+          const pc = zoneCols[probeColIdx];
+          if (!state.panels[`${pc}-${probeNo}`].lotId) {
+            nextCursor = { col: pc, no: probeNo };
+            break;
+          }
+          probeNo++;
+          if (probeNo > COLUMN_SPECS[pc].count) {
+            probeColIdx = (probeColIdx + 1) % zoneCols.length;
+            probeNo = 1;
+          }
+        }
+      }
+
+      return { targets, nextCursor, capacity: startSpec.capacity, wrappedToCol3 };
+    }
+
+    function updatePlantSummaryPreview() {
+      const { targets, nextCursor, wrappedToCol3 } = computeTargetSequence();
+      const box = document.getElementById('plantPreviewBox');
+      if (targets.length === 0) {
+        box.innerHTML = '⚠️ 配置対象パネルが0枚です（または空き枠がありません）。';
+        return;
+      }
+      const first = targets[0];
+      const last = targets[targets.length - 1];
+      const totalPlants = targets.reduce((acc, t) => acc + t.plants, 0);
+
+      box.innerHTML = `
+        <div class="flex justify-between font-bold text-white mb-0.5">
+          <span>配置範囲: ${first.col}列 No.${first.no} → ${last.col}列 No.${last.no}</span>
+          <span>計 ${targets.length}枚 (${totalPlants.toLocaleString()}株)</span>
+        </div>
+        ${wrappedToCol3 ? '<div class="text-[11px] text-amber-300 font-bold">🔄 16列目上端に達したため、3列目へ循環して配置します</div>' : ''}
+        <div class="text-[11px] text-emerald-300">
+          完了後の次回続きカーソル → <strong>${nextCursor.col}列目 No.${nextCursor.no}</strong>
+        </div>
+      `;
+    }
+
+    function executeBatchPlanting() {
+      const lotId = document.getElementById('plantLotSelect').value;
+      const plantedDate = document.getElementById('plantDateInput').value;
+      const { targets, nextCursor } = computeTargetSequence();
+
+      if (targets.length === 0) {
+        showToast('定植枚数を1以上指定してください', 'error');
+        return;
+      }
+
+      targets.forEach(t => {
+        const key = `${t.col}-${t.no}`;
+        state.panels[key] = {
+          col: t.col,
+          no: t.no,
+          lotId,
+          plantedDate,
+          plantedCount: t.plants,
+          survivingCount: t.plants
+        };
+      });
+
+      state.cursor = nextCursor;
+      saveState();
+      closeModal('plantingModal');
+      renderHouseMap();
+      updateAllKPIs();
+      showToast(`✅ ${targets.length}枚のパネルに定植しました（次回: ${nextCursor.col}列 No.${nextCursor.no}）`);
+    }
+
+    // -------------------------------------------------------------------------
+    // 個別パネルタップ編集モーダル
+    // -------------------------------------------------------------------------
+    function openPanelEditModal(col, no) {
+      const key = `${col}-${no}`;
+      currentEditingKey = key;
+      const panel = state.panels[key];
+      const spec = COLUMN_SPECS[col];
+      const metrics = computePanelMetrics(panel);
+
+      document.getElementById('editPanelTitle').textContent = `${col}列目 No.${no} パネル編集`;
+      document.getElementById('editPanelSubtitle').textContent =
+        `${spec.zone === 'primary' ? '1次定植専用ゾーン (64穴)' : '2次定植ゾーン (12株)'} ・ 状態: ${metrics.statusLabel}`;
+      document.getElementById('editPanelCapacity').textContent = spec.capacity;
+
+      // 空きパネルの場合は「ここから連続定植」バナーを表示
+      const emptyBanner = document.getElementById('emptyQuickStartBanner');
+      if (!panel.lotId) {
+        emptyBanner.classList.remove('hidden');
+      } else {
+        emptyBanner.classList.add('hidden');
+      }
+
+      const lotSelect = document.getElementById('editPanelLot');
+      lotSelect.innerHTML = '<option value="">（空きパネルにする）</option>';
+      state.lots.forEach(l => {
+        const opt = document.createElement('option');
+        opt.value = l.id;
+        opt.textContent = `${l.name}`;
+        lotSelect.appendChild(opt);
+      });
+
+      lotSelect.value = panel.lotId || '';
+      document.getElementById('editPanelDate').value = panel.plantedDate || state.baseDate;
+      document.getElementById('editPanelPlanted').value = panel.lotId ? panel.plantedCount : spec.capacity;
+      document.getElementById('editPanelSurviving').value = panel.lotId ? panel.survivingCount : spec.capacity;
+      document.getElementById('editPanelHarvestDate').textContent = metrics.harvestDate || '-';
+      updateEditLossDisplay();
+
+      // 1次定植中パネルなら移植ボタン表示
+      const transplantRow = document.getElementById('transplantActionRow');
+      if (spec.zone === 'primary' && panel.lotId && panel.survivingCount > 0) {
+        transplantRow.classList.remove('hidden');
+      } else {
+        transplantRow.classList.add('hidden');
+      }
+
+      renderHouseMap();
+      document.getElementById('panelEditModal').classList.remove('hidden');
+    }
+
+    function adjustEditSurviving(delta) {
+      const inp = document.getElementById('editPanelSurviving');
+      const max = Number(document.getElementById('editPanelPlanted').value || 64);
+      inp.value = Math.max(0, Math.min(max, Number(inp.value || 0) + delta));
+      updateEditLossDisplay();
+    }
+
+    function updateEditLossDisplay() {
+      const planted = Number(document.getElementById('editPanelPlanted').value || 0);
+      const surviving = Number(document.getElementById('editPanelSurviving').value || 0);
+      const loss = Math.max(0, planted - surviving);
+      document.getElementById('editPanelLossText').textContent = `欠株・枯死: ${loss}株`;
+    }
+
+    function saveSinglePanelEdit() {
+      if (!currentEditingKey) return;
+      const panel = state.panels[currentEditingKey];
+      const spec = COLUMN_SPECS[panel.col];
+      const lotId = document.getElementById('editPanelLot').value;
+
+      if (!lotId) {
+        panel.lotId = null;
+        panel.plantedDate = null;
+        panel.plantedCount = 0;
+        panel.survivingCount = 0;
+      } else {
+        const planted = Math.min(spec.capacity, Math.max(1, Number(document.getElementById('editPanelPlanted').value || spec.capacity)));
+        const surviving = Math.min(planted, Math.max(0, Number(document.getElementById('editPanelSurviving').value || 0)));
+        panel.lotId = lotId;
+        panel.plantedDate = document.getElementById('editPanelDate').value || state.baseDate;
+        panel.plantedCount = planted;
+        panel.survivingCount = surviving;
+      }
+
+      saveState();
+      currentEditingKey = null;
+      closeModal('panelEditModal');
+      renderHouseMap();
+      updateAllKPIs();
+      showToast('パネル情報を更新しました');
+    }
+
+    function harvestSinglePanel() {
+      if (!currentEditingKey) return;
+      const panel = state.panels[currentEditingKey];
+      panel.lotId = null;
+      panel.plantedDate = null;
+      panel.plantedCount = 0;
+      panel.survivingCount = 0;
+
+      saveState();
+      currentEditingKey = null;
+      closeModal('panelEditModal');
+      renderHouseMap();
+      updateAllKPIs();
+      showToast('✂️ 収穫完了としてパネルを空きに戻しました');
+    }
+
+    function setCursorToCurrentPanel() {
+      if (!currentEditingKey) return;
+      const panel = state.panels[currentEditingKey];
+      state.cursor = { col: panel.col, no: panel.no };
+      saveState();
+      closeModal('panelEditModal');
+      currentEditingKey = null;
+      renderHouseMap();
+      showToast(`📍 次回開始位置を ${panel.col}列 No.${panel.no} にセットしました`);
+    }
+
+    function startBatchPlantingFromCurrentPanel() {
+      if (!currentEditingKey) return;
+      const panel = state.panels[currentEditingKey];
+      const targetCol = panel.col;
+      const targetNo = panel.no;
+      state.cursor = { col: targetCol, no: targetNo };
+      saveState();
+      closeModal('panelEditModal');
+      openPlantingModal('custom', targetCol, targetNo);
+    }
+
+    // 1次パネルを2次ベッド空き枠へ移植展開する機能（3列目→16列目→3列目循環順）
+    function transplantPrimaryToSecondary() {
+      if (!currentEditingKey) return;
+      const priPanel = state.panels[currentEditingKey];
+      const plantsToMove = Number(priPanel.survivingCount || 0);
+      if (plantsToMove <= 0) return;
+
+      const neededSecPanels = Math.ceil(plantsToMove / 12);
+      const emptySecPanels = [];
+
+      // 現在の2次カーソル位置を起点に、3列目→16列目→3列目循環順で空きパネルを探索
+      const secCols = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+      let startColIdx = secCols.indexOf(state.cursor.col);
+      let startNo = state.cursor.no;
+      if (startColIdx === -1) {
+        startColIdx = 0;
+        startNo = 1;
+      }
+
+      let curColIdx = startColIdx;
+      let curNo = startNo;
+      let lastPlaced = null;
+
+      for (let step = 0; step < 862 && emptySecPanels.length < neededSecPanels; step++) {
+        const c = secCols[curColIdx];
+        const p = state.panels[`${c}-${curNo}`];
+        if (!p.lotId) {
+          emptySecPanels.push(p);
+          lastPlaced = { col: c, no: curNo };
+        }
+        curNo++;
+        if (curNo > COLUMN_SPECS[c].count) {
+          curColIdx = (curColIdx + 1) % secCols.length;
+          curNo = 1;
+        }
+      }
+
+      if (emptySecPanels.length < neededSecPanels) {
+        showToast(`⚠️ 2次ベッドの空き枠が不足しています (必要:${neededSecPanels}枚 / 空き:${emptySecPanels.length}枚)`, 'error');
+        return;
+      }
+
+      let remPlants = plantsToMove;
+      emptySecPanels.forEach(sp => {
+        const put = Math.min(12, remPlants);
+        sp.lotId = priPanel.lotId;
+        sp.plantedDate = state.baseDate;
+        sp.plantedCount = put;
+        sp.survivingCount = put;
+        remPlants -= put;
+      });
+
+      // 次回カーソルを移植完了直後の次位置（3→16→3循環）へ更新
+      if (lastPlaced) {
+        if (lastPlaced.no < COLUMN_SPECS[lastPlaced.col].count) {
+          state.cursor = { col: lastPlaced.col, no: lastPlaced.no + 1 };
+        } else {
+          const nextCol = secCols[(secCols.indexOf(lastPlaced.col) + 1) % secCols.length];
+          state.cursor = { col: nextCol, no: 1 };
+        }
+      }
+
+      // 元の1次パネルを空きにする
+      priPanel.lotId = null;
+      priPanel.plantedDate = null;
+      priPanel.plantedCount = 0;
+      priPanel.survivingCount = 0;
+
+      saveState();
+      currentEditingKey = null;
+      closeModal('panelEditModal');
+      renderHouseMap();
+      updateAllKPIs();
+      showToast(`🔄 ${plantsToMove}株を2次ベッド(${emptySecPanels.length}枚)へ移植しました（次回: ${state.cursor.col}列 No.${state.cursor.no}）`);
+    }
+        }
+        if (emptySecPanels.length >= neededSecPanels) break;
+      }
+
+      if (emptySecPanels.length < neededSecPanels) {
+        showToast(`⚠️ 2次ベッドの空き枠が不足しています (必要:${neededSecPanels}枚 / 空き:${emptySecPanels.length}枚)`, 'error');
+        return;
+      }
+
+      let remPlants = plantsToMove;
+      emptySecPanels.forEach(sp => {
+        const put = Math.min(12, remPlants);
+        sp.lotId = priPanel.lotId;
+        sp.plantedDate = state.baseDate;
+        sp.plantedCount = put;
+        sp.survivingCount = put;
+        remPlants -= put;
+      });
+
+      // 元の1次パネルを空きにする
+      priPanel.lotId = null;
+      priPanel.plantedDate = null;
+      priPanel.plantedCount = 0;
+      priPanel.survivingCount = 0;
+
+      saveState();
+      currentEditingKey = null;
+      closeModal('panelEditModal');
+      renderHouseMap();
+      updateAllKPIs();
+      showToast(`🔄 ${plantsToMove}株を2次ベッド(${emptySecPanels.length}枚)へ移植しました`);
+    }
+
+    // -------------------------------------------------------------------------
+    // CSV / TSV エクスポート & 貼り付けインポート機能
+    // -------------------------------------------------------------------------
+    function generateExportRows(delimiter = '\t') {
+      const type = document.querySelector('input[name="exportType"]:checked').value;
+      const lines = [];
+
+      if (type === 'panels') {
+        lines.push([
+          '列番号', 'パネルNo(下から)', 'ゾーン', '定格株数', '状態',
+          'ロットID', 'ロット名', '定植日', '定植時株数', '実残存株数', '欠株数', '遅延日数', '収穫予定日',
+          '次回開始列', '次回開始No'
+        ].join(delimiter));
+
+        // 3列目→16列目（2次定植進行順）＋ 1〜2列目（1次定植）順に出力
+        const exportOrderCols = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 1, 2];
+        exportOrderCols.forEach((c, cIdx) => {
+          const spec = COLUMN_SPECS[c];
+          for (let no = 1; no <= spec.count; no++) {
+            const p = state.panels[`${c}-${no}`];
+            const m = computePanelMetrics(p);
+            const lot = p.lotId ? getLotById(p.lotId) : null;
+            const loss = p.lotId ? Math.max(0, p.plantedCount - p.survivingCount) : 0;
+            const isFirstRow = (cIdx === 0 && no === 1);
+
+            lines.push([
+              c,
+              no,
+              spec.zone === 'primary' ? '1次定植(64穴)' : '2次定植(12株)',
+              spec.capacity,
+              m.statusLabel,
+              p.lotId || '',
+              lot ? lot.name : '',
+              p.plantedDate || '',
+              p.plantedCount || 0,
+              p.survivingCount || 0,
+              loss,
+              lot ? lot.delayDays : 0,
+              m.harvestDate || '',
+              isFirstRow ? state.cursor.col : '',
+              isFirstRow ? state.cursor.no : ''
+            ].join(delimiter));
+          }
+        });
+      } else {
+        lines.push([
+          'ロットID', 'ロット名', '播種日', '播種粒数', '1次使用枚数', '2次使用枚数',
+          '実残存株数合計', '欠株ロス合計', '遅延日数', '基準日', '次回開始列', '次回開始No'
+        ].join(delimiter));
+
+        state.lots.forEach((lot, idx) => {
+          let pri = 0, sec = 0, surv = 0, loss = 0;
+          Object.values(state.panels).forEach(p => {
+            if (p.lotId === lot.id) {
+              if (COLUMN_SPECS[p.col].zone === 'primary') pri++;
+              else sec++;
+              surv += Number(p.survivingCount || 0);
+              loss += Math.max(0, Number(p.plantedCount || 0) - Number(p.survivingCount || 0));
+            }
+          });
+          lines.push([
+            lot.id, lot.name, lot.sowDate, lot.sowSeeds, pri, sec, surv, loss, lot.delayDays, state.baseDate,
+            idx === 0 ? state.cursor.col : '',
+            idx === 0 ? state.cursor.no : ''
+          ].join(delimiter));
+        });
+      }
+
+      return lines;
+    }
+
+    function importFromSpreadsheetText() {
+      const raw = document.getElementById('importPasteBox').value.trim();
+      if (!raw) {
+        showToast('貼り付け欄にスプレッドシートのデータを入力してください', 'error');
+        return;
+      }
+
+      const lines = raw.split(/\r?\n/).filter(line => line.trim() !== '');
+      let updatedCount = 0;
+      let lastImportedCoord = null;
+
+      lines.forEach(line => {
+        const cols = line.includes('\t') ? line.split('\t') : line.split(',');
+        const colNum = Number(cols[0]);
+        const panelNo = Number(cols[1]);
+        if (!colNum || !panelNo || !COLUMN_SPECS[colNum] || panelNo < 1 || panelNo > COLUMN_SPECS[colNum].count) {
+          return; // ヘッダ行や無効行はスキップ
+        }
+
+        const spec = COLUMN_SPECS[colNum];
+        const targetPanel = state.panels[`${colNum}-${panelNo}`];
+
+        // フル13〜15列フォーマットか、簡易5列フォーマットかを自動判別
+        const isFullFormat = cols.length >= 10;
+        const lotIdRaw = (isFullFormat ? cols[5] : cols[2] || '').trim();
+        const dateRaw = (isFullFormat ? cols[7] : cols[3] || '').trim();
+        const countRaw = isFullFormat ? cols[9] : cols[4];
+
+        if (!lotIdRaw || lotIdRaw === '空き') {
+          targetPanel.lotId = null;
+          targetPanel.plantedDate = null;
+          targetPanel.plantedCount = 0;
+          targetPanel.survivingCount = 0;
+        } else {
+          // 存在しないロットIDが指定された場合は自動登録
+          if (!getLotById(lotIdRaw)) {
+            state.lots.push({
+              id: lotIdRaw,
+              name: (isFullFormat && cols[6] ? cols[6].trim() : `シート取込 ${lotIdRaw}`),
+              variety: 'フリルレタス',
+              sowDate: addDays(dateRaw || state.baseDate, -14),
+              sowSeeds: 2000,
+              priDays: 14,
+              secDays: 21,
+              delayDays: 0,
+              color: '#34d399'
+            });
+          }
+          const plants = Math.min(spec.capacity, Math.max(1, Number(countRaw) || spec.capacity));
+          targetPanel.lotId = lotIdRaw;
+          targetPanel.plantedDate = /^\d{4}-\d{2}-\d{2}$/.test(dateRaw) ? dateRaw : state.baseDate;
+          targetPanel.plantedCount = plants;
+          targetPanel.survivingCount = plants;
+          lastImportedCoord = { col: colNum, no: panelNo };
+        }
+
+        // 次回開始位置指定があれば反映
+        if (isFullFormat && cols[13] && cols[14]) {
+          const nc = Number(cols[13]);
+          const nn = Number(cols[14]);
+          if (COLUMN_SPECS[nc] && nn >= 1 && nn <= COLUMN_SPECS[nc].count) {
+            state.cursor = { col: nc, no: nn };
+          }
+        }
+        updatedCount++;
+      });
+
+      if (updatedCount === 0) {
+        showToast('有効なパネルデータ行が見つかりませんでした（1列目=列番号, 2列目=パネルNo）', 'error');
+        return;
+      }
+
+      // 最後のインポート行の次位置へカーソルを進める（3→16→3循環）
+      if (lastImportedCoord) {
+        const spec = COLUMN_SPECS[lastImportedCoord.col];
+        if (lastImportedCoord.no < spec.count) {
+          state.cursor = { col: lastImportedCoord.col, no: lastImportedCoord.no + 1 };
+        } else if (lastImportedCoord.col >= 3) {
+          const nextCol = lastImportedCoord.col === 16 ? 3 : lastImportedCoord.col + 1;
+          state.cursor = { col: nextCol, no: 1 };
+        }
+      }
+
+      saveState();
+      renderHouseMap();
+      updateAllKPIs();
+      refreshExportPreview();
+      showToast(`✨ スプレッドシートから ${updatedCount} 枚のパネル配置を反映しました！`);
+    }
+          }
+        });
+
+        const card = document.createElement('div');
+        card.className = 'bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2';
+        card.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="font-bold text-sm text-white">${lot.name}</span>
+                <span class="text-[10px] font-mono bg-slate-800 text-slate-300 px-1.5 py-0.5 rounded">${lot.id}</span>
+              </div>
+              <div class="text-[11px] text-slate-400 mt-0.5">
+                播種: ${lot.sowDate} (${lot.sowSeeds.toLocaleString()}粒) ・ 標準: 1次${lot.priDays}日 / 2次${lot.secDays}日
+              </div>
+            </div>
+
+            <!-- 遅延日数コントロール -->
+            <div class="flex items-center gap-1.5 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1">
+              <span class="text-[11px] text-slate-400">遅延調整:</span>
+              <button onclick="adjustLotDelay('${lot.id}', -1)" class="w-6 h-6 rounded bg-slate-800 text-white font-bold text-xs">-</button>
+              <span class="w-12 text-center text-xs font-bold ${lot.delayDays > 0 ? 'text-orange-400' : 'text-emerald-400'}">
+                ${lot.delayDays > 0 ? '+' + lot.delayDays : lot.delayDays}日
+              </span>
+              <button onclick="adjustLotDelay('${lot.id}', 1)" class="w-6 h-6 rounded bg-slate-800 text-white font-bold text-xs">+</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-4 gap-1.5 text-center text-[11px] pt-1 border-t border-slate-800/80">
+            <div class="bg-slate-900/90 rounded p-1.5">
+              <span class="text-[10px] text-slate-400 block">使用パネル</span>
+              <strong class="text-white">1次:${priPanels} / 2次:${secPanels}</strong>
+            </div>
+            <div class="bg-slate-900/90 rounded p-1.5">
+              <span class="text-[10px] text-slate-400 block">実残存株数</span>
+              <strong class="text-emerald-400">${totalSurviving.toLocaleString()}株</strong>
+            </div>
+            <div class="bg-slate-900/90 rounded p-1.5">
+              <span class="text-[10px] text-slate-400 block">欠株ロス</span>
+              <strong class="text-rose-400">${totalLoss}株</strong>
+            </div>
+            <div class="bg-slate-900/90 rounded p-1.5">
+              <span class="text-[10px] text-slate-400 block">連動収穫予定</span>
+              <strong class="text-yellow-400 font-mono">${sampleHarvestDate ? formatShortDate(sampleHarvestDate) : '未定植'}</strong>
+            </div>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    function adjustLotDelay(lotId, delta) {
+      const lot = getLotById(lotId);
+      if (!lot) return;
+      lot.delayDays = Math.max(-5, Math.min(20, Number(lot.delayDays || 0) + delta));
+      saveState();
+      renderLotsView();
+      renderHouseMap();
+      updateAllKPIs();
+      showToast(`${lot.name} の遅延日数を ${lot.delayDays >= 0 ? '+' : ''}${lot.delayDays}日 に更新しました`);
+    }
+
+    function openNewLotModal() {
+      document.getElementById('newLotSowDate').value = state.baseDate;
+      document.getElementById('newLotName').value = `フリルレタス #${state.baseDate.slice(5).replace('-', '')}`;
+      document.getElementById('newLotModal').classList.remove('hidden');
+    }
+
+    function createNewLot() {
+      const name = document.getElementById('newLotName').value.trim() || '新規フリルレタス';
+      const sowDate = document.getElementById('newLotSowDate').value || state.baseDate;
+      const sowSeeds = Number(document.getElementById('newLotSeeds').value || 2000);
+      const priDays = Number(document.getElementById('newLotPriDays').value || 14);
+      const secDays = Number(document.getElementById('newLotSecDays').value || 21);
+
+      const id = 'LOT-' + Math.floor(1000 + Math.random() * 9000);
+      state.lots.unshift({
+        id,
+        name,
+        variety: 'フリルレタス',
+        sowDate,
+        sowSeeds,
+        priDays,
+        secDays,
+        delayDays: 0,
+        color: '#38bdf8'
+      });
+
+      saveState();
+      closeModal('newLotModal');
+      renderLotsView();
+      showToast(`🌱 新規ロット「${name}」を追加しました`);
+    }
+
+    // -------------------------------------------------------------------------
+    // CSV / TSV エクスポート機能
+    // -------------------------------------------------------------------------
+    function generateExportRows(delimiter = '\t') {
+      const type = document.querySelector('input[name="exportType"]:checked').value;
+      const lines = [];
+
+      if (type === 'panels') {
+        lines.push([
+          '列番号', 'パネルNo(下から)', 'ゾーン', '定格株数', '状態',
+          'ロットID', 'ロット名', '定植日', '定植時株数', '実残存株数', '欠株数', '遅延日数', '収穫予定日'
+        ].join(delimiter));
+
+        // 1列目No.1 〜 16列目No.66 順に出力
+        for (let c = 1; c <= 16; c++) {
+          const spec = COLUMN_SPECS[c];
+          for (let no = 1; no <= spec.count; no++) {
+            const p = state.panels[`${c}-${no}`];
+            const m = computePanelMetrics(p);
+            const lot = p.lotId ? getLotById(p.lotId) : null;
+            const loss = p.lotId ? Math.max(0, p.plantedCount - p.survivingCount) : 0;
+
+            lines.push([
+              c,
+              no,
+              spec.zone === 'primary' ? '1次定植(64穴)' : '2次定植(12株)',
+              spec.capacity,
+              m.statusLabel,
+              p.lotId || '',
+              lot ? lot.name : '',
+              p.plantedDate || '',
+              p.plantedCount || 0,
+              p.survivingCount || 0,
+              loss,
+              lot ? lot.delayDays : 0,
+              m.harvestDate || ''
+            ].join(delimiter));
+          }
+        }
+      } else {
+        lines.push([
+          'ロットID', 'ロット名', '播種日', '播種粒数', '1次使用枚数', '2次使用枚数',
+          '実残存株数合計', '欠株ロス合計', '遅延日数', '基準日'
+        ].join(delimiter));
+
+        state.lots.forEach(lot => {
+          let pri = 0, sec = 0, surv = 0, loss = 0;
+          Object.values(state.panels).forEach(p => {
+            if (p.lotId === lot.id) {
+              if (COLUMN_SPECS[p.col].zone === 'primary') pri++;
+              else sec++;
+              surv += Number(p.survivingCount || 0);
+              loss += Math.max(0, Number(p.plantedCount || 0) - Number(p.survivingCount || 0));
+            }
+          });
+          lines.push([
+            lot.id, lot.name, lot.sowDate, lot.sowSeeds, pri, sec, surv, loss, lot.delayDays, state.baseDate
+          ].join(delimiter));
+        });
+      }
+
+      return lines;
+    }
+
+    function refreshExportPreview() {
+      const lines = generateExportRows('\t');
+      document.getElementById('exportRowCount').textContent = `全 ${lines.length - 1} 行 (ヘッダ除く)`;
+      document.getElementById('exportPreviewBox').value = lines.slice(0, 31).join('\n');
+    }
+
+    function copyTSVToClipboard() {
+      const tsvText = generateExportRows('\t').join('\n');
+      const tempArea = document.createElement('textarea');
+      tempArea.value = tsvText;
+      document.body.appendChild(tempArea);
+      tempArea.select();
+      try {
+        document.execCommand('copy');
+        showToast('📋 スプレッドシート貼付用TSVをクリップボードにコピーしました！');
+      } catch (e) {
+        showToast('コピーに失敗しました', 'error');
+      }
+      document.body.removeChild(tempArea);
+    }
+
+    function downloadCSVFile() {
+      const csvText = '\uFEFF' + generateExportRows(',').join('\n'); // Excel文字化け防止BOM付き
+      const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `hydro_lettuce_962_${state.baseDate}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('⬇️ CSVファイルをダウンロードしました');
+    }
+
+    // -------------------------------------------------------------------------
+    // タブ切替・基準日進行・リセット確認
+    // -------------------------------------------------------------------------
+    function switchTab(tabName) {
+      ['map', 'lots', 'season', 'export'].forEach(t => {
+        document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tabName);
+        const btn = document.getElementById(`tab-${t}`);
+        if (t === tabName) {
+          btn.className = 'tab-btn flex-1 py-2 px-3 rounded-lg text-xs font-bold bg-emerald-600 text-white shadow transition whitespace-nowrap';
+        } else {
+          btn.className = 'tab-btn flex-1 py-2 px-3 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition whitespace-nowrap';
+        }
+      });
+
+      if (tabName === 'lots') renderLotsView();
+      if (tabName === 'season') updateAllKPIs();
+      if (tabName === 'export') refreshExportPreview();
+    }
+
+    function autoAdvanceSimulationDay() {
+      state.baseDate = addDays(state.baseDate, 1);
+      document.getElementById('baseDateInput').value = state.baseDate;
+      saveState();
+      renderHouseMap();
+      updateAllKPIs();
+      showToast(`⏩ 基準日を ${state.baseDate} に進めました`);
+    }
+
+    function confirmAction(type) {
+      const modal = document.getElementById('confirmModal');
+      const title = document.getElementById('confirmTitle');
+      const msg = document.getElementById('confirmMessage');
+      const okBtn = document.getElementById('confirmOkBtn');
+
+      if (type === 'demo') {
+        title.textContent = '初期デモデータの再読込';
+        msg.textContent = '現在の編集内容を破棄して、初期の栽培ローテーションデモデータ（962枚構成）に戻しますか？';
+        okBtn.onclick = () => {
+          state = createInitialDemoState();
+          saveState();
+          document.getElementById('baseDateInput').value = state.baseDate;
+          closeModal('confirmModal');
+          renderHouseMap();
+          updateAllKPIs();
+          showToast('デモデータを再読込しました');
+        };
+      } else {
+        title.textContent = '全962枚パネルの空きリセット';
+        msg.textContent = 'すべてのベッド（1〜16列・全962枚）を空き状態にクリアします。よろしいですか？';
+        okBtn.onclick = () => {
+          Object.values(state.panels).forEach(p => {
+            p.lotId = null;
+            p.plantedDate = null;
+            p.plantedCount = 0;
+            p.survivingCount = 0;
+          });
+          state.cursor = { col: 3, no: 1 };
+          saveState();
+          closeModal('confirmModal');
+          renderHouseMap();
+          updateAllKPIs();
+          showToast('全962枚のパネルを空き状態にリセットしました');
+        };
+      }
+      modal.classList.remove('hidden');
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add('hidden');
+      if (id === 'panelEditModal') {
+        currentEditingKey = null;
+        renderHouseMap();
+      }
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      toast.className = `toast-enter px-3.5 py-2.5 rounded-xl text-xs font-bold shadow-xl border ${
+        type === 'error'
+          ? 'bg-rose-950/95 border-rose-500 text-rose-200'
+          : 'bg-slate-800/95 border-emerald-500/60 text-white'
+      }`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.2s';
+        setTimeout(() => toast.remove(), 220);
+      }, 2800);
+    }
+
+    // -------------------------------------------------------------------------
+    // 初期化処理
+    // -------------------------------------------------------------------------
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+
+      const baseInput = document.getElementById('baseDateInput');
+      baseInput.value = state.baseDate;
+      baseInput.addEventListener('change', (e) => {
+        if (e.target.value) {
+          state.baseDate = e.target.value;
+          saveState();
+          renderHouseMap();
+          updateAllKPIs();
+        }
+      });
+
+      document.getElementById('seasonShiftSlider').value = state.season.shiftDays;
+      document.getElementById('primaryLimitSlider').value = state.season.primaryLimitDays;
+      document.getElementById('nurseryStockSlider').value = state.season.nurseryStockPlants;
+
+      renderHouseMap();
+      updateAllKPIs();
+    });
+  </script>
+</body>
+</html>

@@ -912,7 +912,7 @@
     </nav>
 
     <!-- ======================================================================
-         TAB 1: ハウス全体図（16列×最大66段・下からNo.1）
+         TAB 1: ハウス全体図（16列×最大64段・下からNo.1）
          ====================================================================== -->
     <section id="tab-map" class="tab-panel active">
       <div class="card">
@@ -944,7 +944,7 @@
         <!-- ハウス図面コンテナ -->
         <div class="house-wrapper" id="houseWrapper">
           <div class="house-grid" id="houseGrid">
-            <!-- JSにより16列〜1列のレーンとパネル962枚を動的生成 -->
+            <!-- JSにより16列〜1列のレーンとパネル960枚を動的生成 -->
           </div>
           <div class="house-footer-bar">
             <div class="entrance-badge">🚪 出入口（ハウス左下・16列目側）</div>
@@ -1296,7 +1296,7 @@
       const STORAGE_KEY = "hydro_lettuce_prototype_v1";
 
       const LANE_CONFIGS = [
-        { col: 16, zone: "stage2", maxPanels: 66, capacityPerPanel: 12, label: "16" },
+        { col: 16, zone: "stage2", maxPanels: 64, capacityPerPanel: 12, label: "16" },
         { col: 15, zone: "stage2", maxPanels: 64, capacityPerPanel: 12, label: "15" },
         { col: 14, zone: "stage2", maxPanels: 64, capacityPerPanel: 12, label: "14" },
         { col: 13, zone: "stage2", maxPanels: 64, capacityPerPanel: 12, label: "13" },
@@ -1314,7 +1314,7 @@
         { col: 1,  zone: "stage1", maxPanels: 50, capacityPerPanel: 64, label: "1" }
       ];
 
-      // 合計枚数の検証: 66 + 64*7 + 62*4 + 50*2 + 50*2 = 962枚
+      // 合計枚数の検証:  64*8 + 62*4 + 50*2 + 50*2 = 960枚
       const LANE_MAP = {};
       LANE_CONFIGS.forEach(cfg => { LANE_MAP[cfg.col] = cfg; });
 

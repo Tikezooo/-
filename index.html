@@ -2,2500 +2,1357 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
-  <title>水耕レタス栽培 ローテーション・稼働率・播種判断支援システム</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>水耕レタス ローテーション・稼働率予測・播種判断支援</title>
   <style>
-    /* ==========================================================================
-       1. ベース変数・リセット・タイポグラフィ（外部CDN非依存・完全自己完結CSS）
-       ========================================================================== */
     :root {
-      --bg-app: #f1f5f9;
-      --bg-card: #ffffff;
-      --bg-subtle: #f8fafc;
-      --border-color: #cbd5e1;
-      --border-light: #e2e8f0;
-      --text-main: #0f172a;
-      --text-muted: #475569;
-      --text-light: #64748b;
-
-      /* ブランド・ステータスカラー */
-      --primary: #15803d;
-      --primary-hover: #166534;
-      --primary-light: #dcfce7;
-      --accent-blue: #0284c7;
-      --accent-blue-light: #e0f2fe;
-      --warn-amber: #d97706;
-      --warn-amber-light: #fef3c7;
-      --danger-red: #dc2626;
-      --danger-red-light: #fee2e2;
-
-      /* パネル状態カラー */
-      --panel-empty: #e2e8f0;
-      --panel-empty-border: #cbd5e1;
-      --panel-stage1: #38bdf8;       /* 1次定植（64穴・水色） */
-      --panel-stage2-early: #a3e635; /* 2次定植・初期（若草色） */
-      --panel-stage2-mid: #22c55e;   /* 2次定植・中期（緑） */
-      --panel-harvest: #15803d;      /* 収穫適期（濃緑＋ゴールド枠） */
-      --panel-delay: #f97316;        /* 遅延・要注意（オレンジ/赤枠） */
-
-      --radius-sm: 6px;
-      --radius-md: 10px;
-      --radius-lg: 14px;
-      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
-      --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
-      --shadow-lg: 0 10px 25px rgba(15, 23, 42, 0.18);
+      --bg: #f3f6f4;
+      --card: #ffffff;
+      --ink: #17251e;
+      --muted: #5a6d63;
+      --line: #d6e0da;
+      --primary: #1b6b43;
+      --primary-weak: #e6f3ec;
+      --accent: #0f766e;
+      --warn: #b45309;
+      --warn-weak: #fef3c7;
+      --danger: #b91c1c;
+      --danger-weak: #fee2e2;
+      --primary1: #dcfce7;
+      --primary1-b: #16a34a;
+      --sec2: #dbeafe;
+      --sec2-b: #2563eb;
+      --empty: #f8fafc;
+      --empty-b: #cbd5e1;
+      --radius: 12px;
     }
 
-    * {
-      box-sizing: border-box;
-      -webkit-tap-highlight-color: rgba(21, 128, 61, 0.15);
-    }
-
-    html, body {
+    * { box-sizing: border-box; }
+    body {
       margin: 0;
-      padding: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif;
-      background-color: var(--bg-app);
-      color: var(--text-main);
-      font-size: 14px;
-      line-height: 1.5;
-      overflow-x: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Meiryo", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.45;
     }
 
-    button, input, select {
-      font-family: inherit;
-      font-size: 14px;
-    }
-
-    button {
-      cursor: pointer;
-      touch-action: manipulation;
-      user-select: none;
-    }
-
-    /* ==========================================================================
-       2. ヘッダー & 上部KPIダッシュボード
-       ========================================================================== */
-    .app-header {
-      background: linear-gradient(135deg, #064e3b 0%, #15803d 100%);
-      color: #ffffff;
-      padding: 12px 16px;
+    header {
       position: sticky;
       top: 0;
-      z-index: 40;
-      box-shadow: var(--shadow-md);
+      z-index: 20;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--line);
+      padding: 10px 14px;
     }
 
-    .header-top {
-      max-width: 1280px;
+    .header-inner {
+      max-width: 1440px;
       margin: 0 auto;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 10px;
     }
 
-    .app-title {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-weight: 700;
-      font-size: 16px;
+    h1 {
       margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
     }
 
-    .app-subtitle {
+    .badge {
       font-size: 11px;
-      opacity: 0.88;
-      display: block;
-      font-weight: 400;
-    }
-
-    .header-actions {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
-
-    .date-badge {
-      background: rgba(255, 255, 255, 0.16);
-      padding: 4px 10px;
-      border-radius: 20px;
-      font-size: 12px;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .date-badge input[type="date"] {
-      background: transparent;
-      border: none;
-      color: #ffffff;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--primary-weak);
+      color: var(--primary);
       font-weight: 600;
-      font-size: 12px;
-      padding: 0;
-      outline: none;
     }
 
-    .date-badge input[type="date"]::-webkit-calendar-picker-indicator {
-      filter: invert(1);
+    .nav-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .tab-btn {
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--ink);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
       cursor: pointer;
     }
 
-    .container {
-      max-width: 1280px;
-      margin: 0 auto;
-      padding: 12px;
+    .tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
     }
 
-    /* KPIグリッド */
+    main {
+      max-width: 1440px;
+      margin: 14px auto 40px;
+      padding: 0 12px;
+    }
+
+    .view { display: none; }
+    .view.active { display: block; }
+
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 8px;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
       margin-bottom: 12px;
     }
 
-    @media (min-width: 768px) {
-      .kpi-grid {
-        grid-template-columns: repeat(5, 1fr);
-        gap: 10px;
-      }
-    }
-
     .kpi-card {
-      background: var(--bg-card);
-      border: 1px solid var(--border-light);
-      border-radius: var(--radius-md);
-      padding: 10px 12px;
-      box-shadow: var(--shadow-sm);
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 12px;
     }
 
     .kpi-label {
       font-size: 11px;
-      color: var(--text-muted);
+      color: var(--muted);
       font-weight: 600;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
     }
 
-    .kpi-value {
+    .kpi-val {
       font-size: 20px;
       font-weight: 800;
-      color: var(--text-main);
       margin-top: 2px;
-      line-height: 1.2;
     }
 
     .kpi-sub {
       font-size: 11px;
-      color: var(--text-light);
+      color: var(--muted);
       margin-top: 2px;
     }
 
-    .kpi-bar {
-      height: 5px;
-      background: #e2e8f0;
-      border-radius: 99px;
-      overflow: hidden;
-      margin-top: 6px;
-    }
-
-    .kpi-bar-fill {
-      height: 100%;
-      background: var(--primary);
-      border-radius: 99px;
-      transition: width 0.25s ease;
-    }
-
-    /* ==========================================================================
-       3. タブナビゲーション（スマホでも押しやすい大きめボタン）
-       ========================================================================== */
-    .nav-tabs {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 6px;
-      background: #e2e8f0;
-      padding: 5px;
-      border-radius: var(--radius-md);
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 12px;
       margin-bottom: 12px;
     }
 
-    .tab-btn {
-      border: none;
-      background: transparent;
-      color: var(--text-muted);
+    .panel-title {
+      font-size: 14px;
       font-weight: 700;
-      font-size: 12px;
-      padding: 10px 6px;
-      border-radius: var(--radius-sm);
+      margin: 0 0 10px;
       display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 3px;
-      transition: all 0.15s ease;
-    }
-
-    @media (min-width: 640px) {
-      .tab-btn {
-        flex-direction: row;
-        font-size: 13px;
-        padding: 10px 12px;
-        gap: 6px;
-      }
-    }
-
-    .tab-btn.active {
-      background: var(--bg-card);
-      color: var(--primary);
-      box-shadow: var(--shadow-sm);
-    }
-
-    .tab-panel {
-      display: none;
-    }
-
-    .tab-panel.active {
-      display: block;
-    }
-
-    /* ==========================================================================
-       4. 共通カード・フォーム・ボタン
-       ========================================================================== */
-    .card {
-      background: var(--bg-card);
-      border: 1px solid var(--border-light);
-      border-radius: var(--radius-lg);
-      padding: 14px;
-      margin-bottom: 12px;
-      box-shadow: var(--shadow-sm);
-    }
-
-    .card-header {
-      display: flex;
-      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
+      flex-wrap: wrap;
       gap: 8px;
-      margin-bottom: 12px;
-      padding-bottom: 8px;
-      border-bottom: 1px solid var(--border-light);
     }
 
-    .card-title {
-      font-size: 15px;
-      font-weight: 700;
-      margin: 0;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      color: var(--text-main);
-    }
-
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      padding: 10px 14px;
-      min-height: 42px;
-      border-radius: var(--radius-sm);
-      font-weight: 700;
-      border: 1px solid transparent;
-      transition: background-color 0.15s, transform 0.05s;
-      text-decoration: none;
-    }
-
-    .btn:active {
-      transform: scale(0.98);
-    }
-
-    .btn-sm {
-      padding: 6px 10px;
-      min-height: 34px;
-      font-size: 12px;
-    }
-
-    .btn-primary {
-      background: var(--primary);
-      color: #ffffff;
-    }
-    .btn-primary:hover {
-      background: var(--primary-hover);
-    }
-
-    .btn-blue {
-      background: var(--accent-blue);
-      color: #ffffff;
-    }
-    .btn-blue:hover {
-      background: #0369a1;
-    }
-
-    .btn-amber {
-      background: var(--warn-amber);
-      color: #ffffff;
-    }
-
-    .btn-danger {
-      background: var(--danger-red);
-      color: #ffffff;
-    }
-
-    .btn-outline {
-      background: #ffffff;
-      color: var(--text-main);
-      border-color: var(--border-color);
-    }
-    .btn-outline:hover {
-      background: var(--bg-subtle);
-    }
-
-    .form-grid {
+    .house-layout {
       display: grid;
-      grid-template-columns: repeat(1, 1fr);
-      gap: 10px;
+      grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr);
+      gap: 12px;
+      align-items: start;
     }
 
-    @media (min-width: 640px) {
-      .form-grid {
-        grid-template-columns: repeat(2, 1fr);
+    @media (max-width: 960px) {
+      .house-layout {
+        grid-template-columns: 1fr;
       }
     }
 
-    @media (min-width: 960px) {
-      .form-grid {
-        grid-template-columns: repeat(4, 1fr);
-      }
-    }
-
-    .form-group {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-
-    .form-group label {
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--text-muted);
-    }
-
-    .form-control {
-      width: 100%;
-      min-height: 40px;
-      padding: 8px 10px;
-      border: 1px solid var(--border-color);
-      border-radius: var(--radius-sm);
-      background: #ffffff;
-      color: var(--text-main);
-    }
-
-    .form-control:focus {
-      outline: none;
-      border-color: var(--primary);
-      box-shadow: 0 0 0 3px rgba(21, 128, 61, 0.15);
-    }
-
-    /* ==========================================================================
-       5. ハウス全体図面（16列×最大66段・下からNo.1・スマホ1画面フィット設計）
-       ========================================================================== */
-    .legend-bar {
+    .legend {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px 12px;
+      gap: 10px;
       font-size: 11px;
-      margin-bottom: 10px;
-      padding: 8px 10px;
-      background: var(--bg-subtle);
-      border-radius: var(--radius-sm);
-      border: 1px solid var(--border-light);
+      color: var(--muted);
+      margin-bottom: 8px;
     }
 
     .legend-item {
       display: inline-flex;
       align-items: center;
-      gap: 5px;
-      font-weight: 600;
-      color: var(--text-muted);
-    }
-
-    .legend-swatch {
-      width: 12px;
-      height: 12px;
-      border-radius: 3px;
-      display: inline-block;
-      border: 1px solid rgba(0, 0, 0, 0.15);
-    }
-
-    .map-controls {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 8px;
-    }
-
-    .house-wrapper {
-      width: 100%;
-      overflow-x: auto;
-      background: #f8fafc;
-      border: 2px solid #94a3b8;
-      border-radius: var(--radius-md);
-      padding: 6px 4px 8px 4px;
-      position: relative;
-    }
-
-    /* スマホ1画面で16列が横スクロールなしで収まるコンパクト設計 */
-    .house-grid {
-      display: grid;
-      grid-template-columns: repeat(16, minmax(0, 1fr));
-      gap: 2px;
-      width: 100%;
-      min-width: 320px;
-      align-items: end; /* 下揃えにして下からNo.1を積み上げる */
-    }
-
-    /* ズームモード時（指で個別セルをさらにタップしやすくする拡大表示） */
-    .house-wrapper.zoomed .house-grid {
-      min-width: 780px;
       gap: 4px;
     }
 
-    .lane-col {
-      display: flex;
-      flex-direction: column;
-      align-items: stretch;
-      position: relative;
+    .swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      border: 1px solid var(--empty-b);
+      display: inline-block;
     }
 
-    .lane-header {
+    /* 1画面で見渡せるコンパクトなハウス図面（全16列：左=16列目 → 右=1列目） */
+    .house-frame {
+      border: 2px solid #334155;
+      border-radius: 10px;
+      background: #f1f5f9;
+      padding: 8px 6px 6px;
+    }
+
+    .cols-header {
+      display: grid;
+      grid-template-columns: repeat(16, minmax(0, 1fr));
+      gap: 2px;
+      margin-bottom: 3px;
       text-align: center;
+    }
+
+    .col-head {
       font-size: 9px;
-      font-weight: 800;
-      padding: 2px 0;
-      margin-bottom: 2px;
-      border-radius: 3px;
-      background: #e2e8f0;
+      font-weight: 700;
       color: #1e293b;
       line-height: 1.1;
     }
 
-    .lane-header.zone-1 {
-      background: #bae6fd;
-      color: #0369a1;
+    .col-zone-tag {
+      font-size: 8px;
+      color: #64748b;
+      display: block;
     }
 
-    .house-wrapper.zoomed .lane-header {
-      font-size: 11px;
-      padding: 4px 2px;
+    .cols-grid {
+      display: grid;
+      grid-template-columns: repeat(16, minmax(0, 1fr));
+      gap: 2px;
+      align-items: end;
     }
 
-    /* パネル積み上げコンテナ：下からNo.1になるように column-reverse を使用 */
-    .lane-panels {
+    .bed-col {
       display: flex;
       flex-direction: column-reverse;
       gap: 1px;
     }
 
-    .house-wrapper.zoomed .lane-panels {
-      gap: 2px;
-    }
-
     .panel-cell {
-      height: 5px;
-      border-radius: 1px;
-      background-color: var(--panel-empty);
-      border: 0.5px solid rgba(100, 116, 139, 0.25);
+      width: 100%;
+      height: 7px;
+      border-radius: 1.5px;
+      border: 0.5px solid var(--empty-b);
+      background: var(--empty);
+      padding: 0;
       cursor: pointer;
-      position: relative;
-      transition: transform 0.08s ease;
+      display: block;
+      transition: transform 0.05s ease;
     }
 
-    /* 10枚ごとの区切り目（視認性向上） */
-    .panel-cell[data-no="10"],
-    .panel-cell[data-no="20"],
-    .panel-cell[data-no="30"],
-    .panel-cell[data-no="40"],
-    .panel-cell[data-no="50"],
-    .panel-cell[data-no="60"] {
-      border-top: 1.5px solid #475569;
-    }
-
-    .house-wrapper.zoomed .panel-cell {
-      height: 12px;
-      border-radius: 2px;
-    }
-
-    .panel-cell:hover,
-    .panel-cell:active {
-      outline: 2px solid #0f172a;
+    .panel-cell:hover {
+      transform: scale(1.25);
       z-index: 5;
+      position: relative;
     }
 
-    /* パネル状態色 */
-    .panel-cell.st-stage1 {
-      background-color: var(--panel-stage1);
-      border-color: #0284c7;
-    }
-    .panel-cell.st-early {
-      background-color: var(--panel-stage2-early);
-      border-color: #65a30d;
-    }
-    .panel-cell.st-mid {
-      background-color: var(--panel-stage2-mid);
-      border-color: #16a34a;
-    }
-    .panel-cell.st-harvest {
-      background-color: var(--panel-harvest);
-      border-color: #facc15;
-      box-shadow: inset 0 0 0 1px #facc15;
-    }
-    .panel-cell.st-delay {
-      background-color: var(--panel-delay);
-      border-color: #b91c1c;
+    .panel-cell.p1 {
+      background: var(--primary1);
+      border-color: var(--primary1-b);
     }
 
-    /* 1〜4列目の下側空きスペース（育苗ラック・養液タンクエリア） */
-    .facility-rack-area {
-      margin-top: 3px;
-      height: 76px; /* 14〜16段分の高さ差分に相当 */
-      background: repeating-linear-gradient(
-        45deg,
-        #e0f2fe,
-        #e0f2fe 6px,
-        #bae6fd 6px,
-        #bae6fd 12px
-      );
-      border: 1.5px dashed #0284c7;
-      border-radius: 4px;
+    .panel-cell.p2 {
+      background: var(--sec2);
+      border-color: var(--sec2-b);
+    }
+
+    .panel-cell.selected {
+      outline: 2px solid #f59e0b;
+      z-index: 6;
+      position: relative;
+    }
+
+    .bottom-facilities {
+      display: grid;
+      grid-template-columns: repeat(16, minmax(0, 1fr));
+      gap: 2px;
+      margin-top: 6px;
+      align-items: stretch;
+    }
+
+    .facility-entrance {
+      grid-column: 1 / span 3;
+      background: #fef3c7;
+      border: 1px dashed #d97706;
+      border-radius: 6px;
+      font-size: 10px;
+      font-weight: 700;
+      color: #92400e;
       display: flex;
-      flex-direction: column;
       align-items: center;
       justify-content: center;
+      padding: 6px 4px;
       text-align: center;
-      padding: 2px;
-      color: #0369a1;
-      font-weight: 800;
+    }
+
+    .facility-spacer {
+      grid-column: 4 / span 9;
       font-size: 9px;
-      line-height: 1.2;
+      color: #94a3b8;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .facility-nursery {
+      grid-column: 13 / span 4;
+      background: #ecfdf5;
+      border: 1px solid #10b981;
+      border-radius: 6px;
+      font-size: 10px;
+      font-weight: 700;
+      color: #065f46;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px 4px;
+      text-align: center;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .form-group label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 7px 9px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      font-size: 13px;
+      background: #fff;
+      color: var(--ink);
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    button {
+      font-family: inherit;
+    }
+
+    .btn {
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--ink);
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 700;
       cursor: pointer;
     }
 
-    .house-wrapper.zoomed .facility-rack-area {
-      height: 190px;
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    .btn-accent {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    .btn-warn {
+      background: var(--warn-weak);
+      color: var(--warn);
+      border-color: #f59e0b;
+    }
+
+    .btn-danger {
+      background: var(--danger-weak);
+      color: var(--danger);
+      border-color: #f87171;
+    }
+
+    .status-box {
+      background: #f8fafc;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 8px 10px;
       font-size: 12px;
-    }
-
-    /* ハウス下部バー（出入口マーカー＆スケール表示） */
-    .house-footer-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-top: 6px;
-      padding-top: 4px;
-      border-top: 1px solid #cbd5e1;
-      font-size: 11px;
-      color: var(--text-muted);
-    }
-
-    .entrance-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      background: #1e293b;
-      color: #ffffff;
-      font-weight: 700;
-      padding: 3px 10px;
-      border-radius: 4px;
-      font-size: 11px;
-    }
-
-    /* ==========================================================================
-       6. テーブル・ロット管理・シミュレーター装飾
-       ========================================================================== */
-    .table-responsive {
-      width: 100%;
-      overflow-x: auto;
-      border: 1px solid var(--border-light);
-      border-radius: var(--radius-sm);
+      margin-top: 8px;
     }
 
     table {
       width: 100%;
       border-collapse: collapse;
-      min-width: 680px;
-      font-size: 13px;
+      font-size: 12px;
     }
 
     th, td {
-      padding: 9px 10px;
+      border-bottom: 1px solid var(--line);
+      padding: 7px 8px;
       text-align: left;
-      border-bottom: 1px solid var(--border-light);
       white-space: nowrap;
     }
 
     th {
-      background: var(--bg-subtle);
+      background: #f8fafc;
+      color: var(--muted);
       font-weight: 700;
-      color: var(--text-muted);
-      font-size: 12px;
+      position: sticky;
+      top: 0;
     }
 
-    .badge {
+    .table-wrap {
+      overflow-x: auto;
+      max-height: 420px;
+    }
+
+    .pill {
       display: inline-block;
-      padding: 2px 8px;
-      border-radius: 99px;
+      padding: 2px 7px;
+      border-radius: 999px;
       font-size: 11px;
       font-weight: 700;
     }
 
-    .badge-blue { background: var(--accent-blue-light); color: #0369a1; }
-    .badge-green { background: var(--primary-light); color: #166534; }
-    .badge-amber { background: var(--warn-amber-light); color: #b45309; }
-    .badge-red { background: var(--danger-red-light); color: #b91c1c; }
+    .pill-ok { background: var(--primary-weak); color: var(--primary); }
+    .pill-warn { background: var(--warn-weak); color: var(--warn); }
+    .pill-danger { background: var(--danger-weak); color: var(--danger); }
 
-    .stepper {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-    }
-
-    .stepper-btn {
-      width: 30px;
-      height: 30px;
-      border-radius: 6px;
-      border: 1px solid var(--border-color);
-      background: #ffffff;
-      font-weight: 800;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .stepper-btn:active {
-      background: #e2e8f0;
-    }
-
-    /* 播種・廃棄リスクシミュレーター結果ボックス */
-    .sim-result-grid {
+    .forecast-bars {
       display: grid;
-      grid-template-columns: repeat(1, 1fr);
-      gap: 10px;
-      margin-top: 12px;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 8px;
+      margin-top: 10px;
     }
 
-    @media (min-width: 768px) {
-      .sim-result-grid {
-        grid-template-columns: repeat(3, 1fr);
-      }
+    .f-card {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 8px;
+      background: #fafafa;
     }
 
-    .sim-box {
-      padding: 12px;
-      border-radius: var(--radius-md);
-      border: 1px solid var(--border-light);
-      background: var(--bg-subtle);
-    }
-
-    .sim-box.alert-danger {
-      background: var(--danger-red-light);
-      border-color: #fca5a5;
-      color: #7f1d1d;
-    }
-
-    .sim-box.alert-safe {
-      background: var(--primary-light);
-      border-color: #86efac;
-      color: #14532d;
-    }
-
-    /* ==========================================================================
-       7. モーダル & トースト通知（alert()不使用）
-       ========================================================================== */
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(15, 23, 42, 0.6);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 14px;
-      z-index: 100;
-    }
-
-    .modal-backdrop.open {
-      display: flex;
-    }
-
-    .modal-dialog {
-      background: #ffffff;
-      width: 100%;
-      max-width: 480px;
-      border-radius: var(--radius-lg);
-      box-shadow: var(--shadow-lg);
+    .bar-track {
+      height: 8px;
+      background: #e2e8f0;
+      border-radius: 999px;
       overflow: hidden;
-      max-height: 90vh;
-      display: flex;
-      flex-direction: column;
+      margin: 6px 0 4px;
     }
 
-    .modal-header {
-      padding: 14px 16px;
-      background: var(--bg-subtle);
-      border-bottom: 1px solid var(--border-light);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-
-    .modal-title {
-      margin: 0;
-      font-size: 16px;
-      font-weight: 800;
-    }
-
-    .modal-close {
-      background: transparent;
-      border: none;
-      font-size: 22px;
-      line-height: 1;
-      color: var(--text-muted);
-      padding: 4px 8px;
-    }
-
-    .modal-body {
-      padding: 16px;
-      overflow-y: auto;
-    }
-
-    .modal-footer {
-      padding: 12px 16px;
-      background: var(--bg-subtle);
-      border-top: 1px solid var(--border-light);
-      display: flex;
-      justify-content: flex-end;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .toast-container {
-      position: fixed;
-      bottom: 16px;
-      right: 16px;
-      left: 16px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 8px;
-      z-index: 200;
-      pointer-events: none;
+    .bar-fill {
+      height: 100%;
+      background: var(--primary);
     }
 
     .toast {
-      background: #0f172a;
-      color: #ffffff;
-      padding: 10px 16px;
-      border-radius: 99px;
-      font-size: 13px;
-      font-weight: 600;
-      box-shadow: var(--shadow-lg);
-      max-width: 92vw;
-      text-align: center;
-      animation: fadeUp 0.2s ease;
-    }
-
-    .toast.success { background: #15803d; }
-    .toast.warn { background: #d97706; }
-    .toast.error { background: #dc2626; }
-
-    @keyframes fadeUp {
-      from { opacity: 0; transform: translateY(8px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
-    .info-callout {
-      background: #eff6ff;
-      border-left: 4px solid #0284c7;
-      padding: 10px 12px;
-      border-radius: 4px;
+      position: fixed;
+      right: 14px;
+      bottom: 14px;
+      z-index: 50;
+      background: #111827;
+      color: #fff;
+      padding: 9px 14px;
+      border-radius: 10px;
       font-size: 12px;
-      color: #1e3a8a;
-      margin-bottom: 12px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
     }
+
+    .toast.show { opacity: 1; }
   </style>
 </head>
 <body>
-
-  <!-- ========================================================================
-       ヘッダー（基準日切替・クイック保存表示）
-       ======================================================================== -->
-  <header class="app-header">
-    <div class="header-top">
-      <div>
-        <h1 class="app-title">
-          <!-- インラインSVGアイコン -->
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/>
-            <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>
-          </svg>
-          <span>水耕レタス栽培 ローテーション・播種判断支援</span>
-        </h1>
-        <span class="app-subtitle">全16列・962枚パネル管理（1次定植100枚 / 2次定植862枚）</span>
-      </div>
-      <div class="header-actions">
-        <label class="date-badge" title="シミュレーション基準日">
-          <span>基準日:</span>
-          <input type="date" id="baseDateInput" />
-        </label>
-      </div>
+  <header>
+    <div class="header-inner">
+      <h1>
+        水耕レタス ローテーション・稼働率・播種支援
+        <span class="badge">全16列 / 962枚</span>
+      </h1>
+      <nav class="nav-tabs" id="navTabs">
+        <button class="tab-btn active" data-tab="house">ハウス図面・定植</button>
+        <button class="tab-btn" data-tab="lots">ロット・遅延・残存株</button>
+        <button class="tab-btn" data-tab="forecast">稼働率予測・播種判断</button>
+        <button class="tab-btn" data-tab="export">CSV/TSV出力・設定</button>
+      </nav>
     </div>
   </header>
 
-  <main class="container">
-    <!-- ======================================================================
-         上部ダッシュボード（KPIサマリー）
-         ====================================================================== -->
-    <section class="kpi-grid" aria-label="稼働サマリー">
-      <div class="kpi-card">
-        <div class="kpi-label"><span>全体ベッド稼働率</span><span id="kpiTotalCount">0 / 962枚</span></div>
-        <div class="kpi-value" id="kpiTotalRate">0.0%</div>
-        <div class="kpi-bar"><div class="kpi-bar-fill" id="kpiTotalBar" style="width:0%"></div></div>
-      </div>
+  <main>
+    <section class="kpi-grid" id="kpiGrid"></section>
 
-      <div class="kpi-card">
-        <div class="kpi-label"><span>1次定植 (1〜2列)</span><span id="kpiStage1Count">0 / 100枚</span></div>
-        <div class="kpi-value" id="kpiStage1Rate" style="color:var(--accent-blue)">0.0%</div>
-        <div class="kpi-sub">64穴パネル専用ゾーン</div>
-      </div>
+    <!-- 1. ハウス図面・定植タブ -->
+    <section class="view active" id="view-house">
+      <div class="house-layout">
+        <div class="panel">
+          <div class="panel-title">
+            <span>ハウス全体図（左：16列目 → 右：1列目／各列下端が No.1）</span>
+            <span style="font-size:11px; color:var(--muted);">タップで個別パネル編集</span>
+          </div>
+          <div class="legend">
+            <span class="legend-item"><span class="swatch" style="background:var(--primary1);border-color:var(--primary1-b);"></span>1次定植（64穴・1〜2列）</span>
+            <span class="legend-item"><span class="swatch" style="background:var(--sec2);border-color:var(--sec2-b);"></span>2次定植（12株・3〜16列）</span>
+            <span class="legend-item"><span class="swatch" style="background:var(--empty);border-color:var(--empty-b);"></span>空きパネル</span>
+            <span class="legend-item"><span class="swatch" style="outline:2px solid #f59e0b;"></span>選択中</span>
+          </div>
 
-      <div class="kpi-card">
-        <div class="kpi-label"><span>2次定植 (3〜16列)</span><span id="kpiStage2Count">0 / 862枚</span></div>
-        <div class="kpi-value" id="kpiStage2Rate" style="color:var(--primary)">0.0%</div>
-        <div class="kpi-sub">12株パネル本圃ゾーン</div>
-      </div>
-
-      <div class="kpi-card">
-        <div class="kpi-label"><span>現在栽培中の実総株数</span></div>
-        <div class="kpi-value" id="kpiTotalPlants">0 株</div>
-        <div class="kpi-sub" id="kpiPlantsBreakdown">1次: 0株 / 2次: 0株</div>
-      </div>
-
-      <div class="kpi-card">
-        <div class="kpi-label"><span>直近7日 収穫予定株数</span></div>
-        <div class="kpi-value" id="kpiHarvestSoonPlants" style="color:var(--warn-amber)">0 株</div>
-        <div class="kpi-sub" id="kpiHarvestSoonPanels">対象: 0枚（適期・遅延含む）</div>
-      </div>
-    </section>
-
-    <!-- ======================================================================
-         メインナビゲーションタブ
-         ====================================================================== -->
-    <nav class="nav-tabs" role="tablist">
-      <button type="button" class="tab-btn active" data-tab="tab-map">
-        <span>🗺️ ハウス全体図</span>
-      </button>
-      <button type="button" class="tab-btn" data-tab="tab-plant">
-        <span>🌱 定植・移植入力</span>
-      </button>
-      <button type="button" class="tab-btn" data-tab="tab-lots">
-        <span>📊 ロット・播種判断</span>
-      </button>
-      <button type="button" class="tab-btn" data-tab="tab-data">
-        <span>💾 CSV出力・設定</span>
-      </button>
-    </nav>
-
-    <!-- ======================================================================
-         TAB 1: ハウス全体図（16列×最大64段・下からNo.1）
-         ====================================================================== -->
-    <section id="tab-map" class="tab-panel active">
-      <div class="card">
-        <div class="card-header">
-          <h2 class="card-title">ハウス全体ベッド配置図（左:16列目 → 右:1列目 / 下端がNo.1）</h2>
-          <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            <button type="button" class="btn btn-outline btn-sm" id="btnToggleZoom">🔍 拡大/全体切替</button>
-            <button type="button" class="btn btn-primary btn-sm" id="btnQuickGoPlant">＋ 定植入力へ</button>
+          <div class="house-frame">
+            <div class="cols-header" id="colsHeader"></div>
+            <div class="cols-grid" id="colsGrid"></div>
+            <div class="bottom-facilities">
+              <div class="facility-entrance">出入口<br/>（左下）</div>
+              <div class="facility-spacer">通路・作業スペース</div>
+              <div class="facility-nursery">育苗ラック・養液タンク<br/>（1〜4列目下側）</div>
+            </div>
           </div>
         </div>
 
-        <!-- 凡例 -->
-        <div class="legend-bar">
-          <span class="legend-item"><i class="legend-swatch" style="background:var(--panel-empty)"></i>空き</span>
-          <span class="legend-item"><i class="legend-swatch" style="background:var(--panel-stage1)"></i>1次定植(64穴)</span>
-          <span class="legend-item"><i class="legend-swatch" style="background:var(--panel-stage2-early)"></i>2次・初期</span>
-          <span class="legend-item"><i class="legend-swatch" style="background:var(--panel-stage2-mid)"></i>2次・中期</span>
-          <span class="legend-item"><i class="legend-swatch" style="background:var(--panel-harvest); border:1.5px solid #facc15"></i>収穫適期</span>
-          <span class="legend-item"><i class="legend-swatch" style="background:var(--panel-delay)"></i>遅延・要注意</span>
-        </div>
-
-        <div class="map-controls">
-          <span style="font-size:12px; color:var(--text-muted);">
-            ※任意のパネルをタップすると個別編集・収穫処理ができます（横線＝10枚ごとの目印）
-          </span>
-          <span id="selectedPanelHint" style="font-size:12px; font-weight:700; color:var(--primary);"></span>
-        </div>
-
-        <!-- ハウス図面コンテナ -->
-        <div class="house-wrapper" id="houseWrapper">
-          <div class="house-grid" id="houseGrid">
-            <!-- JSにより16列〜1列のレーンとパネル960枚を動的生成 -->
+        <div class="panel">
+          <div class="panel-title">
+            <span>定植・移植・個別パネル操作</span>
+            <button class="btn btn-warn" id="btnSetNextContinue">前回の続き位置をセット</button>
           </div>
-          <div class="house-footer-bar">
-            <div class="entrance-badge">🚪 出入口（ハウス左下・16列目側）</div>
-            <div>▲ 上方向へ番号増加（下端＝No.1）</div>
-          </div>
-        </div>
-      </div>
-    </section>
 
-    <!-- ======================================================================
-         TAB 2: バッチ定植入力 & 1次→2次 移植処理
-         ====================================================================== -->
-    <section id="tab-plant" class="tab-panel">
-      <!-- バッチ定植入力カード -->
-      <div class="card">
-        <div class="card-header">
-          <h2 class="card-title">🌱 パネル単位 バッチ定植入力（連続配置・部分定植対応）</h2>
-          <button type="button" class="btn btn-blue btn-sm" id="btnContinueLast">
-            ⏭️ 前回の続き位置を自動セット
-          </button>
-        </div>
-
-        <div class="info-callout" id="lastPositionBanner">
-          直前の定植終了位置：まだ定植履歴がありません（初期位置：1列目 No.1 または 16列目 No.1）
-        </div>
-
-        <form id="batchPlantForm">
           <div class="form-grid">
             <div class="form-group">
-              <label for="plantZone">定植区分（パネル仕様）</label>
-              <select id="plantZone" class="form-control">
-                <option value="stage1">1次定植（1〜2列目・64穴パネル）</option>
-                <option value="stage2" selected>2次定植（3〜16列目・12株パネル）</option>
+              <label for="inpCol">開始列（1〜16列）</label>
+              <select id="inpCol"></select>
+            </div>
+            <div class="form-group">
+              <label for="inpNo">開始パネル番号（No.1〜）</label>
+              <input type="number" id="inpNo" min="1" max="64" value="1" />
+            </div>
+            <div class="form-group">
+              <label for="inpCount">連続定植枚数（部分定植可）</label>
+              <input type="number" id="inpCount" min="1" max="962" value="10" />
+            </div>
+            <div class="form-group">
+              <label for="inpStage">定植区分</label>
+              <select id="inpStage">
+                <option value="p1">1次定植（64穴パネル）</option>
+                <option value="p2" selected>2次定植（12株パネル）</option>
               </select>
             </div>
-
             <div class="form-group">
-              <label for="plantStartCol">開始列番号</label>
-              <select id="plantStartCol" class="form-control"></select>
+              <label for="inpLot">ロットコード</label>
+              <input type="text" id="inpLot" value="LOT-2026-11A" />
             </div>
-
             <div class="form-group">
-              <label for="plantStartNo">開始パネル番号（下からNo.1）</label>
-              <input type="number" id="plantStartNo" class="form-control" min="1" max="66" value="1" required />
+              <label for="inpVariety">品種</label>
+              <input type="text" id="inpVariety" value="フリルレタス" />
             </div>
-
             <div class="form-group">
-              <label for="plantCount">定植枚数（列をまたいで自動連続配置）</label>
-              <input type="number" id="plantCount" class="form-control" min="1" max="862" value="20" required />
+              <label for="inpSowingDate">播種日</label>
+              <input type="date" id="inpSowingDate" />
             </div>
-
             <div class="form-group">
-              <label for="plantLotId">ロットID（自動採番・編集可）</label>
-              <input type="text" id="plantLotId" class="form-control" required />
+              <label for="inpDate">定植日</label>
+              <input type="date" id="inpDate" />
             </div>
-
             <div class="form-group">
-              <label for="plantVariety">品種</label>
-              <select id="plantVariety" class="form-control">
-                <option value="フリルレタス">フリルレタス</option>
-                <option value="グリーンリーフ">グリーンリーフ</option>
-                <option value="ロメインレタス">ロメインレタス</option>
-                <option value="サニーレタス">サニーレタス</option>
-                <option value="バターヘッド">バターヘッド</option>
-              </select>
-            </div>
-
-            <div class="form-group">
-              <label for="plantDate">定植日</label>
-              <input type="date" id="plantDate" class="form-control" required />
-            </div>
-
-            <div class="form-group">
-              <label for="plantStdDays">標準栽培日数（日）</label>
-              <input type="number" id="plantStdDays" class="form-control" min="5" max="60" value="21" required />
-            </div>
-
-            <div class="form-group">
-              <label for="plantActualPerPanel">実残存株数 / 枚（欠株反映）</label>
-              <input type="number" id="plantActualPerPanel" class="form-control" min="1" max="64" value="12" required />
-            </div>
-
-            <div class="form-group">
-              <label for="plantOverwriteMode">既存パネルへの上書きルール</label>
-              <select id="plantOverwriteMode" class="form-control">
-                <option value="skip">空きパネルのみ配置（使用中はスキップ）</option>
-                <option value="overwrite">指定位置から強制上書き配置</option>
-              </select>
+              <label for="inpSurvRate">パネル残存率（%）</label>
+              <input type="number" id="inpSurvRate" min="0" max="100" value="100" />
             </div>
           </div>
 
-          <div style="margin-top:14px; display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
-            <button type="submit" class="btn btn-primary">✅ この内容で定植を登録する</button>
-            <span id="batchPreviewText" style="font-size:12px; color:var(--text-muted); font-weight:600;"></span>
-          </div>
-        </form>
-      </div>
-
-      <!-- 1次→2次 移植（定植移動）ワンクリック処理カード -->
-      <div class="card">
-        <div class="card-header">
-          <h2 class="card-title">🔄 1次定植 → 2次定植への移植（定植移動）処理</h2>
-        </div>
-        <p style="font-size:12px; color:var(--text-muted); margin-top:0;">
-          1〜2列目（64穴パネル）で育苗した1次定植ロットを選択すると、元の1次パネルを「空き」に戻し、算出した実株数分の2次パネル（12株/枚）へ自動展開します。
-        </p>
-
-        <div class="form-grid">
-          <div class="form-group">
-            <label for="transplantLotSelect">移植対象の1次定植ロット</label>
-            <select id="transplantLotSelect" class="form-control">
-              <option value="">-- 1次定植ロットを選択 --</option>
-            </select>
+          <div class="btn-row">
+            <button class="btn btn-primary" id="btnBatchPlant">指定位置から連続定植</button>
+            <button class="btn btn-accent" id="btnTransplant1to2">1次→2次 移植展開</button>
+            <button class="btn" id="btnSaveSingle">選択パネル1枚を更新</button>
+            <button class="btn btn-danger" id="btnClearSingle">選択パネルを空きにする</button>
           </div>
 
-          <div class="form-group">
-            <label for="transplantDestCol">2次定植の開始列（3〜16列）</label>
-            <select id="transplantDestCol" class="form-control"></select>
+          <div class="status-box" id="selectedInfo">
+            選択中パネル：未選択（図面のパネルをタップすると詳細が表示されます）
           </div>
-
-          <div class="form-group">
-            <label for="transplantDestNo">2次定植の開始No.</label>
-            <input type="number" id="transplantDestNo" class="form-control" min="1" max="66" value="1" />
-          </div>
-
-          <div class="form-group">
-            <label for="transplantStdDays">2次標準栽培日数（日）</label>
-            <input type="number" id="transplantStdDays" class="form-control" min="7" max="45" value="21" />
-          </div>
-        </div>
-
-        <div style="margin-top:12px; display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
-          <button type="button" class="btn btn-amber" id="btnExecuteTransplant">
-            🔄 選択ロットを2次ベッドへ移植実行
-          </button>
-          <span id="transplantCalcHint" style="font-size:12px; font-weight:700; color:var(--text-muted);"></span>
         </div>
       </div>
     </section>
 
-    <!-- ======================================================================
-         TAB 3: ロット管理・遅延調整・季節移行時の苗廃棄リスク＆播種判断
-         ====================================================================== -->
-    <section id="tab-lots" class="tab-panel">
-      <!-- 季節移行時の苗廃棄リスク計算 & 播種判断シミュレーター -->
-      <div class="card">
-        <div class="card-header">
-          <h2 class="card-title">🌡️ 季節移行時の苗廃棄リスク計算＆播種判断シミュレーター</h2>
+    <!-- 2. ロット・遅延・残存株タブ -->
+    <section class="view" id="view-lots">
+      <div class="panel">
+        <div class="panel-title">
+          <span>ロット別 播種日・遅延日数・実残存株数・収穫予定連動</span>
+          <button class="btn btn-primary" id="btnAddLotRow">新規ロット追加</button>
         </div>
-
-        <div class="form-grid">
-          <div class="form-group">
-            <label for="seasonMode">現在のシーズン（回転スピード係数）</label>
-            <select id="seasonMode" class="form-control">
-              <option value="standard">春・秋 標準期（2次回転目安: 21日 / 係数 1.00）</option>
-              <option value="summer">夏期 高温期（2次回転目安: 16日 / 回転早・徒長リスク）</option>
-              <option value="winter">冬期 低温期（2次回転目安: 28日 / 回転遅・滞留リスク）</option>
-              <option value="autumn_to_winter">秋→冬 移行期（回転鈍化＋既定植の遅延考慮）</option>
-            </select>
-          </div>
-
-          <div class="form-group">
-            <label for="nurseryStockPlants">育苗ラック現在保有苗数（株）</label>
-            <input type="number" id="nurseryStockPlants" class="form-control" min="0" max="20000" value="1800" />
-          </div>
-
-          <div class="form-group">
-            <label for="plannedSowPlants">次回 播種予定株数（株）</label>
-            <input type="number" id="plannedSowPlants" class="form-control" min="0" max="20000" value="1200" />
-          </div>
-
-          <div class="form-group">
-            <label for="seedlingUnitCost">苗1株あたり原価目安（円）</label>
-            <input type="number" id="seedlingUnitCost" class="form-control" min="1" max="500" value="18" />
-          </div>
-        </div>
-
-        <div class="sim-result-grid" id="simResultGrid">
-          <!-- JSで動的更新 -->
-        </div>
-      </div>
-
-      <!-- ロット一覧テーブル（遅延日数・実残存株数の連動管理） -->
-      <div class="card">
-        <div class="card-header">
-          <h2 class="card-title">📋 稼働ロット一覧（遅延日数・実残存株数・収穫予測連動）</h2>
-          <span style="font-size:12px; color:var(--text-muted);">※遅延日数を変更すると収穫予定日と苗廃棄リスクへ即座に反映されます</span>
-        </div>
-
-        <div class="table-responsive">
-          <table>
+        <div class="table-wrap">
+          <table id="lotsTable">
             <thead>
               <tr>
-                <th>ロットID</th>
-                <th>区分</th>
+                <th>ロット</th>
                 <th>品種</th>
-                <th>使用枚数</th>
+                <th>播種日</th>
                 <th>定植日</th>
-                <th>標準日数</th>
-                <th>遅延日数調整</th>
-                <th>実残存株数（歩留まり）</th>
-                <th>収穫予定日</th>
+                <th>育苗日数</th>
+                <th>基本栽培日数</th>
+                <th>遅延日数(日)</th>
+                <th>予測収穫日</th>
+                <th>配置枚数</th>
+                <th>平均残存率(%)</th>
+                <th>実残存株数</th>
                 <th>操作</th>
               </tr>
             </thead>
-            <tbody id="lotTableBody">
-              <!-- JSで動的描画 -->
-            </tbody>
+            <tbody id="lotsTableBody"></tbody>
           </table>
         </div>
       </div>
     </section>
 
-    <!-- ======================================================================
-         TAB 4: データ管理・CSV/TSV出力・GitHub Pages公開ガイド
-         ====================================================================== -->
-    <section id="tab-data" class="tab-panel">
-      <div class="card">
-        <div class="card-header">
-          <h2 class="card-title">📤 スプレッドシート連携（CSVダウンロード / TSVクリップボードコピー）</h2>
+    <!-- 3. 稼働率予測・播種判断支援タブ -->
+    <section class="view" id="view-forecast">
+      <div class="panel">
+        <div class="panel-title">
+          <span>季節移行パラメータ・苗廃棄リスク計算</span>
         </div>
-        <p style="font-size:13px; color:var(--text-muted); margin-top:0;">
-          GoogleスプレッドシートやExcelに直接貼り付け可能なTSV形式でのコピー、およびCSVファイルのダウンロードが行えます。
-        </p>
-
-        <div style="display:flex; flex-wrap:wrap; gap:10px; margin-bottom:16px;">
-          <button type="button" class="btn btn-primary" id="btnDownloadPanelsCsv">
-            📥 全962枚パネル詳細 CSVダウンロード
-          </button>
-          <button type="button" class="btn btn-blue" id="btnCopyPanelsTsv">
-            📋 全962枚パネル詳細 TSVコピー（Ctrl+V用）
-          </button>
-          <button type="button" class="btn btn-primary" id="btnDownloadLotsCsv">
-            📥 ロット別集計 CSVダウンロード
-          </button>
-          <button type="button" class="btn btn-blue" id="btnCopyLotsTsv">
-            📋 ロット別集計 TSVコピー（Ctrl+V用）
-          </button>
+        <div class="form-grid" style="grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));">
+          <div class="form-group">
+            <label for="inpBaseSowDate">基準播種日（今回播種日）</label>
+            <input type="date" id="inpBaseSowDate" />
+          </div>
+          <div class="form-group">
+            <label for="inpSeasonShiftDate">季節移行日（夏型→冬型 等）</label>
+            <input type="date" id="inpSeasonShiftDate" />
+          </div>
+          <div class="form-group">
+            <label for="inpNurseryDays">育苗日数（播種〜定植可能）</label>
+            <input type="number" id="inpNurseryDays" min="5" max="60" value="18" />
+          </div>
+          <div class="form-group">
+            <label for="inpPlannedSeed">今回播種予定 株数</label>
+            <input type="number" id="inpPlannedSeed" min="0" max="50000" value="1200" />
+          </div>
+          <div class="form-group">
+            <label for="inpCycleDays">2次ベッド回転日数（日）</label>
+            <input type="number" id="inpCycleDays" min="15" max="90" value="35" />
+          </div>
         </div>
-
-        <div class="card-header">
-          <h2 class="card-title">🛠️ デモデータ読込・データ初期化（ブラウザ自動保存）</h2>
-        </div>
-        <div style="display:flex; flex-wrap:wrap; gap:10px;">
-          <button type="button" class="btn btn-amber" id="btnLoadSampleData">
-            ✨ リアル稼働サンプルデータを読込（デモ用）
-          </button>
-          <button type="button" class="btn btn-danger" id="btnResetAllData">
-            🗑️ 全データをリセット（全962枚を空きに戻す）
-          </button>
-        </div>
+        <div class="status-box" id="seedDecisionBox"></div>
       </div>
 
-      <div class="card">
-        <div class="card-header">
-          <h2 class="card-title">🚀 GitHub Pages 公開・アプリ化手順メモ</h2>
+      <div class="panel">
+        <div class="panel-title">
+          <span>向こう4週間の2次ベッド稼働率予測（全862枚：3〜16列）</span>
         </div>
-        <ol style="font-size:13px; color:var(--text-muted); padding-left:20px; margin:0; line-height:1.8;">
-          <li>GitHubで新規リポジトリ（例：<code>hydro-lettuce-manager</code>）を作成します。</li>
-          <li>この単一HTMLファイルを <strong><code>index.html</code></strong> という名前でリポジトリのルートにアップロード（Commit）します。</li>
-          <li>リポジトリの <strong>Settings → Pages → Branch</strong> で <code>main</code> / <code>/(root)</code> を選択して Save を押します。</li>
-          <li>発行されたURLをスマホのブラウザ（Safari / Chrome）で開き、「ホーム画面に追加」を行うとネイティブアプリのように全画面で動作します。</li>
-        </ol>
+        <div class="forecast-bars" id="forecastBars"></div>
+      </div>
+    </section>
+
+    <!-- 4. CSV/TSV出力・設定タブ -->
+    <section class="view" id="view-export">
+      <div class="panel">
+        <div class="panel-title">
+          <span>スプレッドシート用 CSV / TSV 出力</span>
+          <div class="btn-row" style="margin:0;">
+            <button class="btn btn-primary" id="btnCopyTsv">TSVをコピー（スプシ貼付用）</button>
+            <button class="btn btn-accent" id="btnDownloadCsv">CSVファイルをダウンロード</button>
+            <button class="btn btn-danger" id="btnClearAllPanels">全パネル・全ロットを空にする</button>
+            <button class="btn" id="btnResetDemo">初期デモデータに戻す</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="exportPreview">出力プレビュー（全962パネルデータ）</label>
+          <textarea id="exportPreview" rows="12" readonly></textarea>
+        </div>
       </div>
     </section>
   </main>
 
-  <!-- ========================================================================
-       個別パネル編集モーダル
-       ======================================================================== -->
-  <div class="modal-backdrop" id="panelModal" role="dialog" aria-modal="true" aria-labelledby="panelModalTitle">
-    <div class="modal-dialog">
-      <div class="modal-header">
-        <h3 class="modal-title" id="panelModalTitle">パネル詳細・個別編集</h3>
-        <button type="button" class="modal-close" id="btnCloseModal" aria-label="閉じる">&times;</button>
-      </div>
-      <div class="modal-body">
-        <div id="modalPanelMeta" style="font-size:12px; color:var(--text-muted); margin-bottom:12px; background:var(--bg-subtle); padding:8px 10px; border-radius:6px;"></div>
+  <div class="toast" id="toast"></div>
 
-        <input type="hidden" id="editPanelKey" />
-
-        <div class="form-group" style="margin-bottom:10px;">
-          <label for="editStatus">パネル状態</label>
-          <select id="editStatus" class="form-control">
-            <option value="empty">空き（未定植）</option>
-            <option value="occupied">定植中（稼働）</option>
-          </select>
-        </div>
-
-        <div id="editOccupiedFields">
-          <div class="form-grid" style="grid-template-columns: 1fr 1fr;">
-            <div class="form-group">
-              <label for="editLotId">ロットID</label>
-              <input type="text" id="editLotId" class="form-control" />
-            </div>
-            <div class="form-group">
-              <label for="editVariety">品種</label>
-              <select id="editVariety" class="form-control">
-                <option value="フリルレタス">フリルレタス</option>
-                <option value="グリーンリーフ">グリーンリーフ</option>
-                <option value="ロメインレタス">ロメインレタス</option>
-                <option value="サニーレタス">サニーレタス</option>
-                <option value="バターヘッド">バターヘッド</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label for="editPlantDate">定植日</label>
-              <input type="date" id="editPlantDate" class="form-control" />
-            </div>
-            <div class="form-group">
-              <label for="editStdDays">標準栽培日数（日）</label>
-              <input type="number" id="editStdDays" class="form-control" min="1" max="90" />
-            </div>
-            <div class="form-group">
-              <label for="editDelayDays">遅延日数（日）</label>
-              <input type="number" id="editDelayDays" class="form-control" min="-14" max="60" />
-            </div>
-            <div class="form-group">
-              <label for="editActualPlants">実残存株数（株/枚）</label>
-              <input type="number" id="editActualPlants" class="form-control" min="0" max="64" />
-            </div>
-          </div>
-
-          <div id="modalCalcSummary" style="margin-top:12px; padding:10px; background:var(--primary-light); border-radius:6px; font-size:12px; color:#14532d; font-weight:700;"></div>
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-danger btn-sm" id="btnHarvestSinglePanel">✂️ 収穫完了（空きに戻す）</button>
-        <button type="button" class="btn btn-outline btn-sm" id="btnCancelModal">キャンセル</button>
-        <button type="button" class="btn btn-primary btn-sm" id="btnSaveSinglePanel">💾 保存する</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- トースト通知エリア -->
-  <div class="toast-container" id="toastContainer"></div>
-
-  <!-- ========================================================================
-       アプリケーションロジック（バグ防止・完全イベント委譲・自己完結JS）
-       ======================================================================== -->
   <script>
     (function () {
-      "use strict";
+      const STORAGE_KEY = "hydro_lettuce_prototype_962_exact_v1";
 
-      /* ----------------------------------------------------------------------
-         1. ベッド構成マスター定義（全16列・合計962枚）
-         画面左から右へ 16列目 → 1列目 の順に並ぶ
-         ---------------------------------------------------------------------- */
-      const STORAGE_KEY = "hydro_lettuce_prototype_v1";
-
-      const LANE_CONFIGS = [
-        { col: 16, zone: "stage2", maxPanels: 64, capacityPerPanel: 12, label: "16" },
-        { col: 15, zone: "stage2", maxPanels: 64, capacityPerPanel: 12, label: "15" },
-        { col: 14, zone: "stage2", maxPanels: 64, capacityPerPanel: 12, label: "14" },
-        { col: 13, zone: "stage2", maxPanels: 64, capacityPerPanel: 12, label: "13" },
-        { col: 12, zone: "stage2", maxPanels: 64, capacityPerPanel: 12, label: "12" },
-        { col: 11, zone: "stage2", maxPanels: 64, capacityPerPanel: 12, label: "11" },
-        { col: 10, zone: "stage2", maxPanels: 64, capacityPerPanel: 12, label: "10" },
-        { col: 9,  zone: "stage2", maxPanels: 64, capacityPerPanel: 12, label: "9" },
-        { col: 8,  zone: "stage2", maxPanels: 62, capacityPerPanel: 12, label: "8" },
-        { col: 7,  zone: "stage2", maxPanels: 62, capacityPerPanel: 12, label: "7" },
-        { col: 6,  zone: "stage2", maxPanels: 62, capacityPerPanel: 12, label: "6" },
-        { col: 5,  zone: "stage2", maxPanels: 62, capacityPerPanel: 12, label: "5" },
-        { col: 4,  zone: "stage2", maxPanels: 50, capacityPerPanel: 12, label: "4" },
-        { col: 3,  zone: "stage2", maxPanels: 50, capacityPerPanel: 12, label: "3" },
-        { col: 2,  zone: "stage1", maxPanels: 50, capacityPerPanel: 64, label: "2" },
-        { col: 1,  zone: "stage1", maxPanels: 50, capacityPerPanel: 64, label: "1" }
-      ];
-
-      // 合計枚数の検証:  64*8 + 62*4 + 50*2 + 50*2 = 960枚
-      const LANE_MAP = {};
-      LANE_CONFIGS.forEach(cfg => { LANE_MAP[cfg.col] = cfg; });
-
-      /* ----------------------------------------------------------------------
-         2. アプリケーション状態
-         ---------------------------------------------------------------------- */
-      let state = {
-        baseDate: getTodayStr(),
-        panels: {}, // key: "col-no" (例: "16-1"), value: null | { lotId, variety, zone, plantDate, stdDays, delayDays, actualPlants }
-        lastBatch: {
-          stage1: { col: 1, no: 1 },
-          stage2: { col: 3, no: 1 }
-        },
-        simSettings: {
-          seasonMode: "standard",
-          nurseryStockPlants: 1800,
-          plannedSowPlants: 1200,
-          seedlingUnitCost: 18
-        }
-      };
-
-      /* ----------------------------------------------------------------------
-         3. 日付・ユーティリティ関数
-         ---------------------------------------------------------------------- */
-      function getTodayStr() {
-        const d = new Date();
-        const y = d.getFullYear();
-        const m = String(d.getMonth() + 1).padStart(2, "0");
-        const day = String(d.getDate()).padStart(2, "0");
-        return `${y}-${m}-${day}`;
+      // 正確なベッド構成（全16列・合計962枚）：
+      // 1〜4列目：50枚 × 4列 = 200枚（1〜2列目は1次定植64穴、3〜4列目は2次定植12株）
+      // 5〜9列目：64枚 × 5列 = 320枚（2次定植12株）
+      // 10〜12列目：62枚 × 3列 = 186枚（2次定植12株）
+      // 13〜16列目：64枚 × 4列 = 256枚（2次定植12株）
+      // 合計：200 + 320 + 186 + 256 = 962枚
+      function getColCount(col) {
+        if (col >= 1 && col <= 4) return 50;
+        if (col >= 5 && col <= 9) return 64;
+        if (col >= 10 && col <= 12) return 62;
+        if (col >= 13 && col <= 16) return 64;
+        return 64;
       }
 
-      function addDays(dateStr, days) {
-        const parts = dateStr.split("-").map(Number);
-        const d = new Date(parts[0], parts[1] - 1, parts[2]);
+      function getColZoneLabel(col) {
+        if (col <= 2) return "1次64穴";
+        return "2次12株";
+      }
+
+      function getPlantsPerPanel(col, stage) {
+        if (stage === "p1" || col <= 2) return 64;
+        return 12;
+      }
+
+      function todayISO() {
+        return new Date().toISOString().slice(0, 10);
+      }
+
+      function addDaysISO(iso, days) {
+        const d = new Date(iso + "T00:00:00");
         d.setDate(d.getDate() + Number(days || 0));
-        const y = d.getFullYear();
-        const m = String(d.getMonth() + 1).padStart(2, "0");
-        const day = String(d.getDate()).padStart(2, "0");
-        return `${y}-${m}-${day}`;
+        return d.toISOString().slice(0, 10);
       }
 
-      function diffDays(startStr, endStr) {
-        const s = startStr.split("-").map(Number);
-        const e = endStr.split("-").map(Number);
-        const d1 = new Date(s[0], s[1] - 1, s[2]);
-        const d2 = new Date(e[0], e[1] - 1, e[2]);
-        return Math.round((d2 - d1) / (1000 * 60 * 60 * 24));
+      function diffDaysISO(startIso, endIso) {
+        if (!startIso || !endIso) return "-";
+        const s = new Date(startIso + "T00:00:00");
+        const e = new Date(endIso + "T00:00:00");
+        return Math.round((e - s) / (1000 * 60 * 60 * 24));
       }
 
-      function panelKey(col, no) {
-        return `${col}-${no}`;
-      }
-
-      function showToast(message, type = "default") {
-        const container = document.getElementById("toastContainer");
-        if (!container) return;
-        const el = document.createElement("div");
-        el.className = `toast ${type}`;
-        el.textContent = message;
-        container.appendChild(el);
-        setTimeout(() => {
-          el.style.opacity = "0";
-          el.style.transition = "opacity 0.25s";
-          setTimeout(() => el.remove(), 260);
-        }, 2800);
-      }
-
-      function saveState() {
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-        } catch (e) {
-          console.warn("localStorage保存スキップ:", e);
+      function buildEmptyPanels() {
+        const panels = [];
+        for (let col = 1; col <= 16; col++) {
+          const count = getColCount(col);
+          for (let no = 1; no <= count; no++) {
+            panels.push({
+              id: `${col}-${no}`,
+              col,
+              no,
+              status: "empty",
+              stage: col <= 2 ? "p1" : "p2",
+              lot: "",
+              variety: "フリルレタス",
+              sowingDate: addDaysISO(todayISO(), -18),
+              plantedDate: todayISO(),
+              survRate: 100
+            });
+          }
         }
+        return panels;
       }
+
+      function createInitialState() {
+        const panels = buildEmptyPanels();
+        panels.forEach((p) => {
+          if (p.col === 1 && p.no <= 24) {
+            p.status = "planted";
+            p.stage = "p1";
+            p.lot = "LOT-1105";
+            p.sowingDate = addDaysISO(todayISO(), -28);
+            p.plantedDate = addDaysISO(todayISO(), -10);
+            p.survRate = 96;
+          } else if (p.col === 3 && p.no <= 30) {
+            p.status = "planted";
+            p.stage = "p2";
+            p.lot = "LOT-1022";
+            p.sowingDate = addDaysISO(todayISO(), -42);
+            p.plantedDate = addDaysISO(todayISO(), -24);
+            p.survRate = 94;
+          } else if (p.col === 9 && p.no <= 40) {
+            p.status = "planted";
+            p.stage = "p2";
+            p.lot = "LOT-1010";
+            p.sowingDate = addDaysISO(todayISO(), -54);
+            p.plantedDate = addDaysISO(todayISO(), -36);
+            p.survRate = 92;
+          }
+        });
+
+        return {
+          panels,
+          lots: {
+            "LOT-1105": { variety: "フリルレタス", sowingDate: addDaysISO(todayISO(), -28), plantedDate: addDaysISO(todayISO(), -10), baseDays: 42, delayDays: 1 },
+            "LOT-1022": { variety: "フリルレタス", sowingDate: addDaysISO(todayISO(), -42), plantedDate: addDaysISO(todayISO(), -24), baseDays: 42, delayDays: 2 },
+            "LOT-1010": { variety: "フリルレタス", sowingDate: addDaysISO(todayISO(), -54), plantedDate: addDaysISO(todayISO(), -36), baseDays: 42, delayDays: 0 }
+          },
+          settings: {
+            baseSowDate: todayISO(),
+            seasonShiftDate: addDaysISO(todayISO(), 14),
+            nurseryDays: 18,
+            plannedSeed: 1200,
+            cycleDays: 35
+          },
+          lastCursor: { col: 3, no: 31 },
+          selectedId: "3-31"
+        };
+      }
+
+      let state = loadState();
 
       function loadState() {
         try {
           const raw = localStorage.getItem(STORAGE_KEY);
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            if (parsed && typeof parsed === "object") {
-              state.baseDate = parsed.baseDate || getTodayStr();
-              state.panels = parsed.panels || {};
-              if (parsed.lastBatch) state.lastBatch = parsed.lastBatch;
-              if (parsed.simSettings) state.simSettings = Object.assign(state.simSettings, parsed.simSettings);
-              return true;
-            }
+          if (!raw) return createInitialState();
+          const parsed = JSON.parse(raw);
+          if (!Array.isArray(parsed.panels) || parsed.panels.length !== 962) {
+            return createInitialState();
           }
+          return parsed;
         } catch (e) {
-          console.warn("localStorage読込失敗:", e);
+          return createInitialState();
         }
-        return false;
       }
 
-      /* ----------------------------------------------------------------------
-         4. サンプルデータ生成（リアルなローテーション稼働状態）
-         ---------------------------------------------------------------------- */
-      function loadRealisticSampleData() {
-        const today = state.baseDate || getTodayStr();
-        const newPanels = {};
-
-        function fillSequence(zone, startCol, startNo, count, dataTemplate) {
-          const cols = zone === "stage1" ? [1, 2] : [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
-          let cIdx = cols.indexOf(startCol);
-          if (cIdx === -1) cIdx = 0;
-          let no = startNo;
-          let placed = 0;
-          let lastPos = { col: startCol, no: startNo };
-
-          while (placed < count && cIdx < cols.length) {
-            const c = cols[cIdx];
-            const maxP = LANE_MAP[c].maxPanels;
-            if (no > maxP) {
-              cIdx++;
-              no = 1;
-              continue;
-            }
-            newPanels[panelKey(c, no)] = Object.assign({}, dataTemplate);
-            lastPos = { col: c, no: no };
-            placed++;
-            no++;
-          }
-          return lastPos;
-        }
-
-        // 1次定植（1〜2列目：計100枚中 75枚稼働）
-        fillSequence("stage1", 1, 1, 40, {
-          lotId: "L-101",
-          variety: "フリルレタス",
-          zone: "stage1",
-          plantDate: addDays(today, -12),
-          stdDays: 14,
-          delayDays: 0,
-          actualPlants: 62
-        });
-        const last1 = fillSequence("stage1", 1, 41, 35, {
-          lotId: "L-102",
-          variety: "グリーンリーフ",
-          zone: "stage1",
-          plantDate: addDays(today, -5),
-          stdDays: 14,
-          delayDays: 0,
-          actualPlants: 63
-        });
-
-        // 2次定植（3〜16列目：計862枚中 約640枚稼働）
-        // 収穫適期（3〜5列目）
-        fillSequence("stage2", 3, 1, 120, {
-          lotId: "L-201",
-          variety: "フリルレタス",
-          zone: "stage2",
-          plantDate: addDays(today, -20),
-          stdDays: 21,
-          delayDays: 0,
-          actualPlants: 12
-        });
-        // 遅延ありロット（6〜7列目）
-        fillSequence("stage2", 5, 21, 95, {
-          lotId: "L-202",
-          variety: "ロメインレタス",
-          zone: "stage2",
-          plantDate: addDays(today, -23),
-          stdDays: 21,
-          delayDays: 3,
-          actualPlants: 11
-        });
-        // 生育中期（7〜11列目）
-        fillSequence("stage2", 7, 15, 220, {
-          lotId: "L-203",
-          variety: "グリーンリーフ",
-          zone: "stage2",
-          plantDate: addDays(today, -12),
-          stdDays: 21,
-          delayDays: 0,
-          actualPlants: 12
-        });
-        // 生育初期（11〜14列目）
-        const last2 = fillSequence("stage2", 11, 1, 205, {
-          lotId: "L-204",
-          variety: "フリルレタス",
-          zone: "stage2",
-          plantDate: addDays(today, -4),
-          stdDays: 21,
-          delayDays: 0,
-          actualPlants: 12
-        });
-
-        state.panels = newPanels;
-        state.lastBatch.stage1 = last1;
-        state.lastBatch.stage2 = last2;
-        saveState();
+      function saveState() {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       }
 
-      /* ----------------------------------------------------------------------
-         5. パネル状態判定（色分け・収穫予定日）
-         ---------------------------------------------------------------------- */
-      function evaluatePanel(p) {
-        if (!p) {
-          return { statusClass: "", statusLabel: "空き", elapsed: 0, harvestDate: "-", isHarvestReady: false, isDelayed: false };
-        }
-        const elapsed = diffDays(p.plantDate, state.baseDate);
-        const totalTargetDays = Number(p.stdDays || 21) + Number(p.delayDays || 0);
-        const harvestDate = addDays(p.plantDate, totalTargetDays);
-        const remainDays = diffDays(state.baseDate, harvestDate);
+      function showToast(msg) {
+        const el = document.getElementById("toast");
+        el.textContent = msg;
+        el.classList.add("show");
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => el.classList.remove("show"), 2000);
+      }
 
-        if (Number(p.delayDays || 0) > 0 || remainDays < 0) {
-          return {
-            statusClass: "st-delay",
-            statusLabel: remainDays < 0 ? `収穫超過(${Math.abs(remainDays)}日)` : `遅延(+${p.delayDays}日)`,
-            elapsed,
-            harvestDate,
-            remainDays,
-            isHarvestReady: true,
-            isDelayed: true
+      function syncLotMeta(lotCode, variety, sowingDate, plantedDate) {
+        if (!lotCode) return;
+        if (!state.lots[lotCode]) {
+          state.lots[lotCode] = {
+            variety: variety || "フリルレタス",
+            sowingDate: sowingDate || addDaysISO(plantedDate || todayISO(), -18),
+            plantedDate: plantedDate || todayISO(),
+            baseDays: 42,
+            delayDays: 0
           };
+        } else {
+          if (variety) state.lots[lotCode].variety = variety;
+          if (sowingDate) state.lots[lotCode].sowingDate = sowingDate;
+          if (plantedDate) state.lots[lotCode].plantedDate = plantedDate;
         }
-        if (p.zone === "stage1") {
-          return {
-            statusClass: "st-stage1",
-            statusLabel: remainDays <= 2 ? "1次移植適期" : "1次育苗中",
-            elapsed,
-            harvestDate,
-            remainDays,
-            isHarvestReady: remainDays <= 2,
-            isDelayed: false
-          };
-        }
-        if (remainDays <= 2) {
-          return {
-            statusClass: "st-harvest",
-            statusLabel: "収穫適期",
-            elapsed,
-            harvestDate,
-            remainDays,
-            isHarvestReady: true,
-            isDelayed: false
-          };
-        }
-        const progress = elapsed / Math.max(1, totalTargetDays);
-        if (progress < 0.4) {
-          return {
-            statusClass: "st-early",
-            statusLabel: "2次・初期",
-            elapsed,
-            harvestDate,
-            remainDays,
-            isHarvestReady: false,
-            isDelayed: false
-          };
-        }
-        return {
-          statusClass: "st-mid",
-          statusLabel: "2次・中期",
-          elapsed,
-          harvestDate,
-          remainDays,
-          isHarvestReady: false,
-          isDelayed: false
-        };
       }
 
-      /* ----------------------------------------------------------------------
-         6. ハウス全体図の構築と状態反映（962枚）
-         ---------------------------------------------------------------------- */
-      function buildHouseGridDOM() {
-        const grid = document.getElementById("houseGrid");
-        if (!grid) return;
-        grid.innerHTML = "";
-
-        LANE_CONFIGS.forEach(cfg => {
-          const colDiv = document.createElement("div");
-          colDiv.className = "lane-col";
-
-          // 列ヘッダー（上部に表示、1〜2列目は1次定植カラー）
-          const header = document.createElement("div");
-          header.className = `lane-header ${cfg.zone === "stage1" ? "zone-1" : ""}`;
-          header.innerHTML = `${cfg.col}列<br><span style="font-weight:400;opacity:0.8">${cfg.maxPanels}</span>`;
-          colDiv.appendChild(header);
-
-          // パネル群（CSS column-reverse により DOM先頭(No.1)が最下段に表示される）
-          const panelsWrap = document.createElement("div");
-          panelsWrap.className = "lane-panels";
-
-          for (let no = 1; no <= cfg.maxPanels; no++) {
-            const cell = document.createElement("div");
-            cell.className = "panel-cell";
-            cell.dataset.col = String(cfg.col);
-            cell.dataset.no = String(no);
-            cell.id = `cell-${cfg.col}-${no}`;
-            panelsWrap.appendChild(cell);
-          }
-
-          colDiv.appendChild(panelsWrap);
-
-          // 1〜4列目（50枚列）の下側に「育苗ラック・養液タンクエリア」を配置
-          if (cfg.col <= 4) {
-            const rack = document.createElement("div");
-            rack.className = "facility-rack-area";
-            rack.dataset.action = "open-sim";
-            if (cfg.col === 4 || cfg.col === 3) {
-              rack.innerHTML = cfg.col === 4 ? "養液<br>タンク" : "制御<br>盤";
-            } else {
-              rack.innerHTML = cfg.col === 2 ? "育苗<br>ラックA" : "育苗<br>ラックB";
-            }
-            colDiv.appendChild(rack);
-          }
-
-          grid.appendChild(colDiv);
-        });
+      function initControls() {
+        const colSel = document.getElementById("inpCol");
+        colSel.innerHTML = "";
+        for (let c = 1; c <= 16; c++) {
+          const opt = document.createElement("option");
+          opt.value = String(c);
+          opt.textContent = `${c}列目（${getColCount(c)}枚・${getColZoneLabel(c)}）`;
+          colSel.appendChild(opt);
+        }
+        document.getElementById("inpSowingDate").value = addDaysISO(todayISO(), -18);
+        document.getElementById("inpDate").value = todayISO();
+        document.getElementById("inpBaseSowDate").value = state.settings.baseSowDate || todayISO();
+        document.getElementById("inpSeasonShiftDate").value = state.settings.seasonShiftDate;
+        document.getElementById("inpNurseryDays").value = state.settings.nurseryDays;
+        document.getElementById("inpPlannedSeed").value = state.settings.plannedSeed;
+        document.getElementById("inpCycleDays").value = state.settings.cycleDays;
       }
 
-      function refreshHouseGridCells() {
-        LANE_CONFIGS.forEach(cfg => {
-          for (let no = 1; no <= cfg.maxPanels; no++) {
-            const cell = document.getElementById(`cell-${cfg.col}-${no}`);
-            if (!cell) continue;
-            const p = state.panels[panelKey(cfg.col, no)];
-            const info = evaluatePanel(p);
-            cell.className = `panel-cell ${info.statusClass}`;
-            if (p) {
-              cell.title = `${cfg.col}列 No.${no} | ${p.lotId} (${p.variety}) | ${info.statusLabel} | 予定:${info.harvestDate}`;
-            } else {
-              cell.title = `${cfg.col}列 No.${no} | 空きパネル（タップして定植/編集）`;
-            }
-          }
-        });
-      }
+      function renderKPIs() {
+        const totalPanels = state.panels.length; // 962
+        const plantedPanels = state.panels.filter((p) => p.status === "planted");
+        const secPanels = state.panels.filter((p) => p.col >= 3); // 862枚
+        const secPlanted = secPanels.filter((p) => p.status === "planted");
+        const utilPct = Math.round((secPlanted.length / secPanels.length) * 100);
 
-      /* ----------------------------------------------------------------------
-         7. KPIダッシュボード・ロット一覧・シミュレーター更新
-         ---------------------------------------------------------------------- */
-      function updateDashboardAndViews() {
-        let stage1Used = 0;
-        let stage2Used = 0;
-        let stage1Plants = 0;
-        let stage2Plants = 0;
-        let harvestSoonPlants = 0;
-        let harvestSoonPanels = 0;
-
-        const lotMap = {};
-
-        LANE_CONFIGS.forEach(cfg => {
-          for (let no = 1; no <= cfg.maxPanels; no++) {
-            const p = state.panels[panelKey(cfg.col, no)];
-            if (!p) continue;
-
-            const plants = Number(p.actualPlants || 0);
-            if (cfg.zone === "stage1") {
-              stage1Used++;
-              stage1Plants += plants;
-            } else {
-              stage2Used++;
-              stage2Plants += plants;
-            }
-
-            const info = evaluatePanel(p);
-            if (cfg.zone === "stage2" && info.remainDays <= 7) {
-              harvestSoonPlants += plants;
-              harvestSoonPanels++;
-            }
-
-            // ロット集計
-            if (!lotMap[p.lotId]) {
-              lotMap[p.lotId] = {
-                lotId: p.lotId,
-                zone: p.zone,
-                variety: p.variety,
-                panelCount: 0,
-                plantDate: p.plantDate,
-                stdDays: Number(p.stdDays || 21),
-                delayDays: Number(p.delayDays || 0),
-                actualPlants: 0,
-                maxCapacity: 0,
-                harvestDate: info.harvestDate
-              };
-            }
-            const lot = lotMap[p.lotId];
-            lot.panelCount++;
-            lot.actualPlants += plants;
-            lot.maxCapacity += cfg.capacityPerPanel;
-          }
+        let totalSurvPlants = 0;
+        plantedPanels.forEach((p) => {
+          const ppp = getPlantsPerPanel(p.col, p.stage);
+          totalSurvPlants += Math.round(ppp * (Number(p.survRate || 100) / 100));
         });
 
-        const totalUsed = stage1Used + stage2Used;
-        const totalRate = ((totalUsed / 962) * 100).toFixed(1);
-        const s1Rate = ((stage1Used / 100) * 100).toFixed(1);
-        const s2Rate = ((stage2Used / 862) * 100).toFixed(1);
+        const lotCount = Object.keys(state.lots).length;
 
-        document.getElementById("kpiTotalCount").textContent = `${totalUsed} / 962枚`;
-        document.getElementById("kpiTotalRate").textContent = `${totalRate}%`;
-        document.getElementById("kpiTotalBar").style.width = `${Math.min(100, totalRate)}%`;
-
-        document.getElementById("kpiStage1Count").textContent = `${stage1Used} / 100枚`;
-        document.getElementById("kpiStage1Rate").textContent = `${s1Rate}%`;
-
-        document.getElementById("kpiStage2Count").textContent = `${stage2Used} / 862枚`;
-        document.getElementById("kpiStage2Rate").textContent = `${s2Rate}%`;
-
-        document.getElementById("kpiTotalPlants").textContent = `${(stage1Plants + stage2Plants).toLocaleString()} 株`;
-        document.getElementById("kpiPlantsBreakdown").textContent = `1次: ${stage1Plants.toLocaleString()}株 / 2次: ${stage2Plants.toLocaleString()}株`;
-
-        document.getElementById("kpiHarvestSoonPlants").textContent = `${harvestSoonPlants.toLocaleString()} 株`;
-        document.getElementById("kpiHarvestSoonPanels").textContent = `対象: ${harvestSoonPanels}枚（7日以内収穫・遅延含む）`;
-
-        refreshHouseGridCells();
-        renderLotTable(lotMap);
-        updateTransplantLotOptions(lotMap);
-        updateLastPositionBanner();
-        runSeedlingRiskSimulation(stage2Used, harvestSoonPanels);
-      }
-
-      /* ----------------------------------------------------------------------
-         8. ロット一覧テーブル描画
-         ---------------------------------------------------------------------- */
-      function renderLotTable(lotMap) {
-        const tbody = document.getElementById("lotTableBody");
-        if (!tbody) return;
-        const lots = Object.values(lotMap).sort((a, b) => a.lotId.localeCompare(b.lotId));
-
-        if (lots.length === 0) {
-          tbody.innerHTML = `<tr><td colspan="10" style="text-align:center;color:var(--text-light);padding:20px;">現在稼働中のロットはありません。「定植・移植入力」または「CSV出力・設定」からサンプルデータを読込できます。</td></tr>`;
-          return;
-        }
-
-        tbody.innerHTML = lots.map(lot => {
-          const yieldPct = lot.maxCapacity > 0 ? Math.round((lot.actualPlants / lot.maxCapacity) * 100) : 0;
-          const zoneBadge = lot.zone === "stage1"
-            ? `<span class="badge badge-blue">1次(64穴)</span>`
-            : `<span class="badge badge-green">2次(12株)</span>`;
-          const delayStyle = lot.delayDays > 0 ? `color:var(--danger-red);font-weight:800;` : ``;
-
-          return `
-            <tr>
-              <td><strong>${escapeHtml(lot.lotId)}</strong></td>
-              <td>${zoneBadge}</td>
-              <td>${escapeHtml(lot.variety)}</td>
-              <td><strong>${lot.panelCount}</strong> 枚</td>
-              <td>${lot.plantDate}</td>
-              <td>${lot.stdDays}日</td>
-              <td>
-                <div class="stepper">
-                  <button type="button" class="stepper-btn" data-lot-delay="-1" data-lot-id="${escapeHtml(lot.lotId)}">-</button>
-                  <span style="min-width:44px;text-align:center;${delayStyle}">${lot.delayDays > 0 ? "+" + lot.delayDays : lot.delayDays}日</span>
-                  <button type="button" class="stepper-btn" data-lot-delay="1" data-lot-id="${escapeHtml(lot.lotId)}">+</button>
-                </div>
-              </td>
-              <td><strong>${lot.actualPlants.toLocaleString()}</strong> 株 <span style="font-size:11px;color:var(--text-light)">(${yieldPct}%)</span></td>
-              <td><strong>${lot.harvestDate}</strong></td>
-              <td>
-                <button type="button" class="btn btn-outline btn-sm" data-lot-harvest="${escapeHtml(lot.lotId)}">✂️ 一括収穫</button>
-              </td>
-            </tr>
-          `;
-        }).join("");
-      }
-
-      /* ----------------------------------------------------------------------
-         9. 季節移行時の苗廃棄リスク計算 & 播種判断シミュレーター
-         ---------------------------------------------------------------------- */
-      function runSeedlingRiskSimulation(stage2UsedPanels, harvestSoonPanels) {
-        const container = document.getElementById("simResultGrid");
-        if (!container) return;
-
-        const season = state.simSettings.seasonMode;
-        const nurseryStock = Number(state.simSettings.nurseryStockPlants || 0);
-        const plannedSow = Number(state.simSettings.plannedSowPlants || 0);
-        const unitCost = Number(state.simSettings.seedlingUnitCost || 18);
-
-        // シーズンごとの2次定植回転日数＆受入遅延ペナルティ係数
-        const seasonParams = {
-          standard:         { label: "春・秋 標準期", cycleDays: 21, bufferFactor: 1.0 },
-          summer:           { label: "夏期 高温期",   cycleDays: 16, bufferFactor: 1.15 },
-          winter:           { label: "冬期 低温期",   cycleDays: 28, bufferFactor: 0.80 },
-          autumn_to_winter: { label: "秋→冬 移行期", cycleDays: 26, bufferFactor: 0.75 }
-        };
-        const sp = seasonParams[season] || seasonParams.standard;
-
-        // 現在の2次空きパネル数 + 直近14日以内に収穫で空く見込み枠（遅延日数を加味）
-        const currentEmptyStage2 = 862 - stage2UsedPanels;
-        let freeingIn14Days = 0;
-        LANE_CONFIGS.forEach(cfg => {
-          if (cfg.zone !== "stage2") return;
-          for (let no = 1; no <= cfg.maxPanels; no++) {
-            const p = state.panels[panelKey(cfg.col, no)];
-            if (!p) continue;
-            const info = evaluatePanel(p);
-            if (info.remainDays <= 14) {
-              freeingIn14Days++;
-            }
-          }
-        });
-
-        // 2週間以内に2次ベッドへ定植可能な実質受入可能株数（12株/枚）
-        const effectiveAcceptablePanels = Math.floor((currentEmptyStage2 + freeingIn14Days) * sp.bufferFactor);
-        const acceptablePlants14d = effectiveAcceptablePanels * 12;
-
-        // 現在の育苗保有苗 + 今回の播種予定株数 の合計供給圧力
-        const totalPipelinePlants = nurseryStock + plannedSow;
-        const overflowPlants = Math.max(0, totalPipelinePlants - acceptablePlants14d);
-        const lossYen = overflowPlants * unitCost;
-
-        // 推奨播種株数（受入可能枠から現在保有苗を引いた適正量・歩留まり95%考慮）
-        const netRoomForNewSow = Math.max(0, acceptablePlants14d - nurseryStock);
-        const recommendedSow = Math.round(netRoomForNewSow / 0.95);
-
-        const isRisk = overflowPlants > 0;
-
-        container.innerHTML = `
-          <div class="sim-box">
-            <div style="font-size:12px;font-weight:700;color:var(--text-muted);">2次定植 受入可能枠（14日見込）</div>
-            <div style="font-size:20px;font-weight:800;margin:4px 0;">${acceptablePlants14d.toLocaleString()} 株</div>
-            <div style="font-size:11px;color:var(--text-light);">
-              現在空き ${currentEmptyStage2}枚 ＋ 14日内収穫予定 ${freeingIn14Days}枚（${sp.label}係数 ${sp.bufferFactor}）
-            </div>
+        document.getElementById("kpiGrid").innerHTML = `
+          <div class="kpi-card">
+            <div class="kpi-label">ハウス総パネル数</div>
+            <div class="kpi-val">${plantedPanels.length} / ${totalPanels}枚</div>
+            <div class="kpi-sub">1次100枚・2次862枚</div>
           </div>
-
-          <div class="sim-box ${isRisk ? "alert-danger" : "alert-safe"}">
-            <div style="font-size:12px;font-weight:700;">
-              ${isRisk ? "⚠️ 季節移行・滞留による苗廃棄リスク" : "✅ 苗廃棄リスクなし（適正範囲内）"}
-            </div>
-            <div style="font-size:20px;font-weight:800;margin:4px 0;">
-              ${isRisk ? `過剰 ${overflowPlants.toLocaleString()} 株（約 ${lossYen.toLocaleString()} 円損失）` : "廃棄リスク 0 株"}
-            </div>
-            <div style="font-size:11px;">
-              保有苗 ${nurseryStock.toLocaleString()}株 ＋ 播種予定 ${plannedSow.toLocaleString()}株 ＝ 計 ${totalPipelinePlants.toLocaleString()}株
-            </div>
+          <div class="kpi-card">
+            <div class="kpi-label">2次定植ゾーン稼働率</div>
+            <div class="kpi-val">${utilPct}%</div>
+            <div class="kpi-sub">${secPlanted.length} / ${secPanels.length}枚 定植中</div>
           </div>
-
-          <div class="sim-box" style="border-color:var(--primary);background:#f0fdf4;">
-            <div style="font-size:12px;font-weight:700;color:var(--primary);">💡 本日の推奨播種量（歩留まり95%換算）</div>
-            <div style="font-size:20px;font-weight:800;color:var(--primary);margin:4px 0;">
-              ${recommendedSow.toLocaleString()} 株（64穴トレイ 約${Math.ceil(recommendedSow / 64)}枚分）
-            </div>
-            <div style="font-size:11px;color:#166534;">
-              ${isRisk ? "※現在すでに受入枠を超過しているため、今回の播種見送りまたは減量を推奨します。" : "※現在のベッド空き予測に対して安全に定植できる推奨播種数です。"}
-            </div>
+          <div class="kpi-card">
+            <div class="kpi-label">推定実残存株数</div>
+            <div class="kpi-val">${totalSurvPlants.toLocaleString()}株</div>
+            <div class="kpi-sub">パネル残存率反映</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">管理中ロット数</div>
+            <div class="kpi-val">${lotCount}ロット</div>
+            <div class="kpi-sub">次回目安：${state.lastCursor.col}列 No.${state.lastCursor.no}</div>
           </div>
         `;
       }
 
-      /* ----------------------------------------------------------------------
-         10. バッチ定植入力・1次→2次 移植ロジック
-         ---------------------------------------------------------------------- */
-      function populateColumnSelects() {
-        const zone = document.getElementById("plantZone").value;
-        const startColSel = document.getElementById("plantStartCol");
-        const startNoInput = document.getElementById("plantStartNo");
-        const stdDaysInput = document.getElementById("plantStdDays");
-        const actualPerPanelInput = document.getElementById("plantActualPerPanel");
+      function renderHouseMap() {
+        const headerEl = document.getElementById("colsHeader");
+        const gridEl = document.getElementById("colsGrid");
+        headerEl.innerHTML = "";
+        gridEl.innerHTML = "";
 
-        const targetCols = zone === "stage1" ? [1, 2] : [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
-        startColSel.innerHTML = targetCols.map(c => {
-          const maxP = LANE_MAP[c].maxPanels;
-          return `<option value="${c}">${c}列目（最大${maxP}枚）</option>`;
-        }).join("");
+        for (let col = 16; col >= 1; col--) {
+          const h = document.createElement("div");
+          h.className = "col-head";
+          h.innerHTML = `${col}列<span class="col-zone-tag">${getColCount(col)}</span>`;
+          headerEl.appendChild(h);
 
-        if (zone === "stage1") {
-          stdDaysInput.value = 14;
-          actualPerPanelInput.value = 64;
-          actualPerPanelInput.max = 64;
-          startNoInput.max = 50;
-        } else {
-          stdDaysInput.value = 21;
-          actualPerPanelInput.value = 12;
-          actualPerPanelInput.max = 12;
-          startNoInput.max = 66;
+          const colDiv = document.createElement("div");
+          colDiv.className = "bed-col";
+          colDiv.dataset.col = String(col);
+
+          const colPanels = state.panels.filter((p) => p.col === col);
+          colPanels.forEach((p) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "panel-cell";
+            if (p.status === "planted") {
+              btn.classList.add(p.stage === "p1" ? "p1" : "p2");
+            }
+            if (p.id === state.selectedId) {
+              btn.classList.add("selected");
+            }
+            btn.dataset.id = p.id;
+            btn.title = `${p.col}列 No.${p.no} | ${p.status === "planted" ? `${p.lot} (${p.survRate}%)` : "空き"}`;
+            colDiv.appendChild(btn);
+          });
+
+          gridEl.appendChild(colDiv);
         }
 
-        // 移植先（2次定植）の列セレクトも初期化
-        const destColSel = document.getElementById("transplantDestCol");
-        if (destColSel && destColSel.options.length === 0) {
-          destColSel.innerHTML = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].map(c => {
-            return `<option value="${c}">${c}列目（最大${LANE_MAP[c].maxPanels}枚）</option>`;
-          }).join("");
-        }
-
-        updateBatchPreviewText();
+        renderSelectedInfo();
       }
 
-      function generateNextLotId(zone) {
-        const prefix = zone === "stage1" ? "L-1" : "L-2";
-        const existing = new Set(Object.values(state.panels).filter(Boolean).map(p => p.lotId));
-        for (let i = 1; i <= 999; i++) {
-          const candidate = `${prefix}${String(i).padStart(2, "0")}`;
-          if (!existing.has(candidate)) return candidate;
-        }
-        return `${prefix}-${Date.now().toString().slice(-3)}`;
-      }
-
-      function updateLastPositionBanner() {
-        const banner = document.getElementById("lastPositionBanner");
-        if (!banner) return;
-        const l1 = state.lastBatch.stage1;
-        const l2 = state.lastBatch.stage2;
-        banner.innerHTML = `直前の定植終了位置：<strong>1次定植 = ${l1.col}列目 No.${l1.no}</strong> ／ <strong>2次定植 = ${l2.col}列目 No.${l2.no}</strong>（「前回の続き位置を自動セット」で次のパネルから配置できます）`;
-      }
-
-      function updateBatchPreviewText() {
-        const zone = document.getElementById("plantZone").value;
-        const col = Number(document.getElementById("plantStartCol").value);
-        const no = Number(document.getElementById("plantStartNo").value);
-        const count = Number(document.getElementById("plantCount").value);
-        const perPanel = Number(document.getElementById("plantActualPerPanel").value);
-        const preview = document.getElementById("batchPreviewText");
-        if (!preview) return;
-        preview.textContent = `配置予定: ${col}列目 No.${no} から連続 ${count}枚（計 ${(count * perPanel).toLocaleString()}株）`;
-      }
-
-      function executeBatchPlanting(zone, startCol, startNo, count, lotData, overwriteMode) {
-        const cols = zone === "stage1" ? [1, 2] : [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
-        let cIdx = cols.indexOf(startCol);
-        if (cIdx === -1) cIdx = 0;
-        let no = startNo;
-        let placed = 0;
-        let lastPos = { col: startCol, no: startNo };
-
-        while (placed < count && cIdx < cols.length) {
-          const c = cols[cIdx];
-          const maxP = LANE_MAP[c].maxPanels;
-          if (no > maxP) {
-            cIdx++;
-            no = 1;
-            continue;
-          }
-
-          const key = panelKey(c, no);
-          const isOccupied = Boolean(state.panels[key]);
-
-          if (overwriteMode === "overwrite" || !isOccupied) {
-            state.panels[key] = Object.assign({}, lotData);
-            lastPos = { col: c, no: no };
-            placed++;
-          }
-          no++;
-        }
-
-        if (placed > 0) {
-          state.lastBatch[zone] = lastPos;
-        }
-        saveState();
-        return { placed, lastPos };
-      }
-
-      function updateTransplantLotOptions(lotMap) {
-        const sel = document.getElementById("transplantLotSelect");
-        if (!sel) return;
-        const currentVal = sel.value;
-        const s1Lots = Object.values(lotMap).filter(l => l.zone === "stage1");
-
-        sel.innerHTML = `<option value="">-- 1次定植ロットを選択 (${s1Lots.length}件) --</option>` +
-          s1Lots.map(l => `<option value="${escapeHtml(l.lotId)}">${escapeHtml(l.lotId)} | ${escapeHtml(l.variety)} (${l.panelCount}枚 / 計${l.actualPlants}株)</option>`).join("");
-
-        if (s1Lots.some(l => l.lotId === currentVal)) {
-          sel.value = currentVal;
-        }
-        updateTransplantHint();
-      }
-
-      function updateTransplantHint() {
-        const sel = document.getElementById("transplantLotSelect");
-        const hint = document.getElementById("transplantCalcHint");
-        if (!sel || !hint) return;
-        const lotId = sel.value;
-        if (!lotId) {
-          hint.textContent = "";
+      function renderSelectedInfo() {
+        const box = document.getElementById("selectedInfo");
+        const p = state.panels.find((item) => item.id === state.selectedId);
+        if (!p) {
+          box.textContent = "選択中パネル：未選択";
           return;
         }
-        let totalPlants = 0;
-        let panelCount = 0;
-        Object.values(state.panels).forEach(p => {
-          if (p && p.lotId === lotId && p.zone === "stage1") {
-            panelCount++;
-            totalPlants += Number(p.actualPlants || 0);
-          }
-        });
-        const neededPanels = Math.ceil(totalPlants / 12);
-        hint.textContent = `1次 ${panelCount}枚（計${totalPlants}株） → 2次パネル（12株/枚）換算で 約 ${neededPanels}枚 必要です`;
+        const ppp = getPlantsPerPanel(p.col, p.stage);
+        const est = p.status === "planted" ? Math.round(ppp * (p.survRate / 100)) : 0;
+        const nurseryDays = p.status === "planted" ? diffDaysISO(p.sowingDate, p.plantedDate) : "-";
+        box.innerHTML = `
+          <strong>選択中：${p.col}列目 No.${p.no}</strong>（最大${getColCount(p.col)}枚 / ${ppp}株/枚）<br/>
+          状態：${p.status === "planted" ? `定植中（ロット: ${p.lot || "-"} / 品種: ${p.variety} / 播種日: ${p.sowingDate || "-"} / 定植日: ${p.plantedDate} / 育苗${nurseryDays}日 / 残存率: ${p.survRate}% / 約${est}株）` : "空き"}
+        `;
       }
 
-      /* ----------------------------------------------------------------------
-         11. 個別パネル編集モーダル操作
-         ---------------------------------------------------------------------- */
-      function openPanelModal(col, no) {
-        const cfg = LANE_MAP[col];
-        if (!cfg) return;
-        const key = panelKey(col, no);
-        const p = state.panels[key];
-
-        document.getElementById("editPanelKey").value = key;
-        document.getElementById("panelModalTitle").textContent = `${col}列目 No.${no} パネル編集`;
-        document.getElementById("modalPanelMeta").innerHTML =
-          `ゾーン：<strong>${cfg.zone === "stage1" ? "1次定植（64穴パネル）" : "2次定植（12株パネル）"}</strong> ／ 列最大枚数：${cfg.maxPanels}枚`;
-
-        const statusSel = document.getElementById("editStatus");
-        const occFields = document.getElementById("editOccupiedFields");
-        const harvestBtn = document.getElementById("btnHarvestSinglePanel");
-
+      function handlePanelClick(id) {
+        state.selectedId = id;
+        const p = state.panels.find((item) => item.id === id);
         if (p) {
-          statusSel.value = "occupied";
-          occFields.style.display = "block";
-          harvestBtn.style.display = "inline-flex";
-          document.getElementById("editLotId").value = p.lotId;
-          document.getElementById("editVariety").value = p.variety;
-          document.getElementById("editPlantDate").value = p.plantDate;
-          document.getElementById("editStdDays").value = p.stdDays;
-          document.getElementById("editDelayDays").value = p.delayDays || 0;
-          document.getElementById("editActualPlants").value = p.actualPlants;
-        } else {
-          statusSel.value = "empty";
-          occFields.style.display = "none";
-          harvestBtn.style.display = "none";
-          document.getElementById("editLotId").value = generateNextLotId(cfg.zone);
-          document.getElementById("editVariety").value = "フリルレタス";
-          document.getElementById("editPlantDate").value = state.baseDate;
-          document.getElementById("editStdDays").value = cfg.zone === "stage1" ? 14 : 21;
-          document.getElementById("editDelayDays").value = 0;
-          document.getElementById("editActualPlants").value = cfg.capacityPerPanel;
-        }
-
-        updateModalCalcSummary();
-        document.getElementById("panelModal").classList.add("open");
-      }
-
-      function updateModalCalcSummary() {
-        const pDate = document.getElementById("editPlantDate").value || state.baseDate;
-        const std = Number(document.getElementById("editStdDays").value || 21);
-        const delay = Number(document.getElementById("editDelayDays").value || 0);
-        const elapsed = diffDays(pDate, state.baseDate);
-        const hDate = addDays(pDate, std + delay);
-        document.getElementById("modalCalcSummary").textContent =
-          `経過日数: ${elapsed}日 ／ 収穫・移植予定日: ${hDate}（遅延補正: ${delay >= 0 ? "+" + delay : delay}日）`;
-      }
-
-      function closePanelModal() {
-        document.getElementById("panelModal").classList.remove("open");
-      }
-
-      /* ----------------------------------------------------------------------
-         12. CSV / TSV エクスポート機能（Excel・Googleスプレッドシート対応）
-         ---------------------------------------------------------------------- */
-      function buildPanelsExportRows(delimiter) {
-        const header = ["列番号", "パネルNo", "ゾーン", "状態", "ロットID", "品種", "定植日", "標準日数", "遅延日数", "実残存株数", "収穫予定日"];
-        const lines = [header.join(delimiter)];
-
-        // 1列目〜16列目、No.1〜最大枚数の順に出力
-        for (let col = 1; col <= 16; col++) {
-          const cfg = LANE_MAP[col];
-          for (let no = 1; no <= cfg.maxPanels; no++) {
-            const p = state.panels[panelKey(col, no)];
-            if (!p) {
-              lines.push([col, no, cfg.zone === "stage1" ? "1次(64穴)" : "2次(12株)", "空き", "", "", "", "", "", 0, ""].join(delimiter));
-            } else {
-              const info = evaluatePanel(p);
-              lines.push([
-                col,
-                no,
-                cfg.zone === "stage1" ? "1次(64穴)" : "2次(12株)",
-                info.statusLabel,
-                p.lotId,
-                p.variety,
-                p.plantDate,
-                p.stdDays,
-                p.delayDays || 0,
-                p.actualPlants,
-                info.harvestDate
-              ].join(delimiter));
-            }
-          }
-        }
-        return lines.join("\n");
-      }
-
-      function buildLotsExportRows(delimiter) {
-        const lotMap = {};
-        LANE_CONFIGS.forEach(cfg => {
-          for (let no = 1; no <= cfg.maxPanels; no++) {
-            const p = state.panels[panelKey(cfg.col, no)];
-            if (!p) continue;
-            if (!lotMap[p.lotId]) {
-              const info = evaluatePanel(p);
-              lotMap[p.lotId] = {
-                lotId: p.lotId,
-                zone: p.zone === "stage1" ? "1次(64穴)" : "2次(12株)",
-                variety: p.variety,
-                panels: 0,
-                plantDate: p.plantDate,
-                stdDays: p.stdDays,
-                delayDays: p.delayDays || 0,
-                plants: 0,
-                harvestDate: info.harvestDate
-              };
-            }
-            lotMap[p.lotId].panels++;
-            lotMap[p.lotId].plants += Number(p.actualPlants || 0);
-          }
-        });
-
-        const header = ["ロットID", "区分", "品種", "使用パネル枚数", "定植日", "標準栽培日数", "遅延日数", "実残存株数", "収穫予定日"];
-        const lines = [header.join(delimiter)];
-        Object.values(lotMap).sort((a, b) => a.lotId.localeCompare(b.lotId)).forEach(l => {
-          lines.push([l.lotId, l.zone, l.variety, l.panels, l.plantDate, l.stdDays, l.delayDays, l.plants, l.harvestDate].join(delimiter));
-        });
-        return lines.join("\n");
-      }
-
-      function downloadCsvFile(filename, content) {
-        // Excel文字化け防止のためUTF-8 BOMを付与
-        const bom = new Uint8Array([0xEF, 0xBB, 0xBF]);
-        const blob = new Blob([bom, content], { type: "text/csv;charset=utf-8;" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-        showToast(`${filename} をダウンロードしました`, "success");
-      }
-
-      function copyTextToClipboard(text, successMsg) {
-        const ta = document.createElement("textarea");
-        ta.value = text;
-        ta.style.position = "fixed";
-        ta.style.left = "-9999px";
-        document.body.appendChild(ta);
-        ta.select();
-        try {
-          const ok = document.execCommand("copy");
-          if (ok) {
-            showToast(successMsg, "success");
+          document.getElementById("inpCol").value = String(p.col);
+          document.getElementById("inpNo").value = String(p.no);
+          if (p.status === "planted") {
+            document.getElementById("inpStage").value = p.stage;
+            document.getElementById("inpLot").value = p.lot || "";
+            document.getElementById("inpVariety").value = p.variety || "フリルレタス";
+            document.getElementById("inpSowingDate").value = p.sowingDate || addDaysISO(p.plantedDate || todayISO(), -18);
+            document.getElementById("inpDate").value = p.plantedDate || todayISO();
+            document.getElementById("inpSurvRate").value = String(p.survRate ?? 100);
           } else {
-            showToast("コピーに失敗しました", "error");
+            document.getElementById("inpStage").value = p.col <= 2 ? "p1" : "p2";
           }
-        } catch (err) {
-          showToast("クリップボード操作エラー", "error");
         }
-        document.body.removeChild(ta);
+        saveState();
+        renderHouseMap();
       }
 
-      function escapeHtml(str) {
-        return String(str)
+      function findNextCursorAfter(col, no, count) {
+        const idx = state.panels.findIndex((p) => p.col === col && p.no === no);
+        if (idx === -1) return { col: 3, no: 1 };
+        const nextIdx = Math.min(state.panels.length - 1, idx + count);
+        const nextP = state.panels[nextIdx];
+        return { col: nextP.col, no: nextP.no };
+      }
+
+      function batchPlant() {
+        const startCol = Number(document.getElementById("inpCol").value);
+        const startNo = Number(document.getElementById("inpNo").value);
+        const count = Math.max(1, Number(document.getElementById("inpCount").value));
+        const stage = document.getElementById("inpStage").value;
+        const lot = document.getElementById("inpLot").value.trim() || "LOT-NEW";
+        const variety = document.getElementById("inpVariety").value.trim() || "フリルレタス";
+        const plantedDate = document.getElementById("inpDate").value || todayISO();
+        const sowingDate = document.getElementById("inpSowingDate").value || addDaysISO(plantedDate, -18);
+        const survRate = Math.min(100, Math.max(0, Number(document.getElementById("inpSurvRate").value || 100)));
+
+        const startIdx = state.panels.findIndex((p) => p.col === startCol && p.no === startNo);
+        if (startIdx === -1) {
+          showToast("指定した列・パネル番号が存在しません");
+          return;
+        }
+
+        let plantedCount = 0;
+        for (let i = startIdx; i < state.panels.length && plantedCount < count; i++) {
+          const p = state.panels[i];
+          p.status = "planted";
+          p.stage = p.col <= 2 ? "p1" : stage;
+          p.lot = lot;
+          p.variety = variety;
+          p.sowingDate = sowingDate;
+          p.plantedDate = plantedDate;
+          p.survRate = survRate;
+          plantedCount++;
+        }
+
+        syncLotMeta(lot, variety, sowingDate, plantedDate);
+        state.lastCursor = findNextCursorAfter(startCol, startNo, plantedCount);
+        state.selectedId = state.panels[Math.min(state.panels.length - 1, startIdx + plantedCount - 1)].id;
+        saveState();
+        renderAll();
+        showToast(`${plantedCount}枚を定植しました（次目安: ${state.lastCursor.col}列 No.${state.lastCursor.no}）`);
+      }
+
+      function transplant1to2() {
+        const p1Panels = state.panels.filter((p) => p.col <= 2 && p.status === "planted");
+        if (p1Panels.length === 0) {
+          showToast("1次定植ゾーン（1〜2列）に定植中パネルがありません");
+          return;
+        }
+
+        const targetLot = document.getElementById("inpLot").value.trim() || p1Panels[0].lot || "LOT-TRANS";
+        const variety = document.getElementById("inpVariety").value.trim() || p1Panels[0].variety || "フリルレタス";
+        const plantedDate = document.getElementById("inpDate").value || todayISO();
+        const sowingDate = document.getElementById("inpSowingDate").value || p1Panels[0].sowingDate || addDaysISO(plantedDate, -18);
+        const survRate = Math.min(100, Math.max(0, Number(document.getElementById("inpSurvRate").value || 100)));
+
+        const neededSecPanels = Math.max(1, Math.round((p1Panels.length * 64) / 12));
+        const emptySecPanels = state.panels.filter((p) => p.col >= 3 && p.status === "empty");
+
+        const moveCount = Math.min(neededSecPanels, emptySecPanels.length);
+        for (let i = 0; i < moveCount; i++) {
+          const tp = emptySecPanels[i];
+          tp.status = "planted";
+          tp.stage = "p2";
+          tp.lot = targetLot;
+          tp.variety = variety;
+          tp.sowingDate = sowingDate;
+          tp.plantedDate = plantedDate;
+          tp.survRate = survRate;
+        }
+
+        p1Panels.forEach((sp) => {
+          sp.status = "empty";
+          sp.lot = "";
+        });
+
+        syncLotMeta(targetLot, variety, sowingDate, plantedDate);
+        saveState();
+        renderAll();
+        showToast(`1次${p1Panels.length}枚を2次ベッド${moveCount}枚へ移植展開しました`);
+      }
+
+      function saveSinglePanel() {
+        const p = state.panels.find((item) => item.id === state.selectedId);
+        if (!p) {
+          showToast("先に図面からパネルを選択してください");
+          return;
+        }
+        const lot = document.getElementById("inpLot").value.trim() || "LOT-EDIT";
+        const variety = document.getElementById("inpVariety").value.trim() || "フリルレタス";
+        const plantedDate = document.getElementById("inpDate").value || todayISO();
+        const sowingDate = document.getElementById("inpSowingDate").value || addDaysISO(plantedDate, -18);
+        const survRate = Math.min(100, Math.max(0, Number(document.getElementById("inpSurvRate").value || 100)));
+        const stage = p.col <= 2 ? "p1" : document.getElementById("inpStage").value;
+
+        p.status = "planted";
+        p.stage = stage;
+        p.lot = lot;
+        p.variety = variety;
+        p.sowingDate = sowingDate;
+        p.plantedDate = plantedDate;
+        p.survRate = survRate;
+
+        syncLotMeta(lot, variety, sowingDate, plantedDate);
+        saveState();
+        renderAll();
+        showToast(`${p.col}列 No.${p.no} を更新しました`);
+      }
+
+      function clearSinglePanel() {
+        const p = state.panels.find((item) => item.id === state.selectedId);
+        if (!p) {
+          showToast("先に図面からパネルを選択してください");
+          return;
+        }
+        p.status = "empty";
+        p.lot = "";
+        p.survRate = 100;
+        saveState();
+        renderAll();
+        showToast(`${p.col}列 No.${p.no} を空にしました`);
+      }
+
+      function renderLotsTable() {
+        const tbody = document.getElementById("lotsTableBody");
+        tbody.innerHTML = "";
+
+        const lotCodes = Object.keys(state.lots);
+        lotCodes.forEach((code) => {
+          const meta = state.lots[code];
+          const matched = state.panels.filter((p) => p.status === "planted" && p.lot === code);
+          const panelCount = matched.length;
+          const avgSurv = panelCount
+            ? Math.round(matched.reduce((acc, p) => acc + Number(p.survRate || 100), 0) / panelCount)
+            : 100;
+          const realPlants = matched.reduce((acc, p) => {
+            const ppp = getPlantsPerPanel(p.col, p.stage);
+            return acc + Math.round(ppp * (Number(p.survRate || 100) / 100));
+          }, 0);
+
+          const nurserySpan = diffDaysISO(meta.sowingDate, meta.plantedDate);
+          const totalDays = Number(meta.baseDays || 42) + Number(meta.delayDays || 0);
+          const harvestDate = addDaysISO(meta.plantedDate || todayISO(), totalDays);
+
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td><strong>${escapeHtml(code)}</strong></td>
+            <td><input type="text" class="lot-var" data-lot="${escapeAttr(code)}" value="${escapeAttr(meta.variety)}" style="width:105px;" /></td>
+            <td><input type="date" class="lot-sow" data-lot="${escapeAttr(code)}" value="${escapeAttr(meta.sowingDate || "")}" style="width:130px;" /></td>
+            <td><input type="date" class="lot-date" data-lot="${escapeAttr(code)}" value="${escapeAttr(meta.plantedDate)}" style="width:130px;" /></td>
+            <td>${nurserySpan === "-" ? "-" : `${nurserySpan}日`}</td>
+            <td><input type="number" class="lot-base" data-lot="${escapeAttr(code)}" value="${Number(meta.baseDays)}" style="width:65px;" /></td>
+            <td><input type="number" class="lot-delay" data-lot="${escapeAttr(code)}" value="${Number(meta.delayDays)}" style="width:65px;" /></td>
+            <td><span class="pill ${Number(meta.delayDays) > 0 ? "pill-warn" : "pill-ok"}">${harvestDate}</span></td>
+            <td>${panelCount}枚</td>
+            <td>${avgSurv}%</td>
+            <td><strong>${realPlants.toLocaleString()}株</strong></td>
+            <td><button class="btn btn-danger btn-del-lot" data-lot="${escapeAttr(code)}">削除</button></td>
+          `;
+          tbody.appendChild(tr);
+        });
+      }
+
+      function renderForecastAndSeed() {
+        const baseSowDate = document.getElementById("inpBaseSowDate").value || state.settings.baseSowDate || todayISO();
+        const shiftDate = document.getElementById("inpSeasonShiftDate").value || state.settings.seasonShiftDate;
+        const nurseryDays = Math.max(1, Number(document.getElementById("inpNurseryDays").value || 18));
+        const plannedSeed = Math.max(0, Number(document.getElementById("inpPlannedSeed").value || 0));
+        const cycleDays = Math.max(10, Number(document.getElementById("inpCycleDays").value || 35));
+
+        state.settings = { baseSowDate, seasonShiftDate: shiftDate, nurseryDays, plannedSeed, cycleDays };
+        saveState();
+
+        const readyDate = addDaysISO(baseSowDate, nurseryDays);
+        const shiftD = new Date(shiftDate + "T00:00:00");
+        const readyD = new Date(readyDate + "T00:00:00");
+        const diffDays = Math.round((shiftD - readyD) / (1000 * 60 * 60 * 24));
+
+        const secPanels = state.panels.filter((p) => p.col >= 3);
+        const emptySecCount = secPanels.filter((p) => p.status === "empty").length;
+        const emptyCapacityPlants = emptySecCount * 12;
+        const surplusPlants = Math.max(0, plannedSeed - emptyCapacityPlants);
+
+        let riskLabel = '<span class="pill pill-ok">廃棄リスク：低</span>';
+        let advice = `播種日（${baseSowDate}）＋育苗${nurseryDays}日＝定植可能目安日（${readyDate}）時点で2次空き枠は約${emptyCapacityPlants.toLocaleString()}株分あります。`;
+
+        if (diffDays < -3) {
+          riskLabel = '<span class="pill pill-danger">廃棄リスク：高（季節移行超過）</span>';
+          advice = `播種日（${baseSowDate}）基準の定植目安（${readyDate}）が季節移行日（${shiftDate}）を${Math.abs(diffDays)}日過ぎる見込みです。播種日を見直すか播種株数を減らすことを推奨します。`;
+        } else if (surplusPlants > 0 || diffDays <= 3) {
+          riskLabel = '<span class="pill pill-warn">廃棄リスク：中（枠・移行境界）</span>';
+          advice = `定植目安（${readyDate}）から季節移行日（${shiftDate}）まで${diffDays}日差、現在の2次空き枠換算は約${emptyCapacityPlants.toLocaleString()}株（超過目安：${surplusPlants.toLocaleString()}株）。収穫回転の進捗と合わせて調整してください。`;
+        }
+
+        document.getElementById("seedDecisionBox").innerHTML = `
+          ${riskLabel} <strong>播種日：${baseSowDate} → 定植可能目安日：${readyDate}</strong>（季節移行日 ${shiftDate} まで ${diffDays}日差）<br/>
+          ${advice}
+        `;
+
+        const barsEl = document.getElementById("forecastBars");
+        barsEl.innerHTML = "";
+        const currentPlanted = secPanels.filter((p) => p.status === "planted").length;
+
+        for (let w = 0; w < 4; w++) {
+          const wStart = addDaysISO(todayISO(), w * 7);
+          const turnoverRatio = Math.min(0.85, ((w + 1) * 7) / cycleDays);
+          const estActive = Math.max(
+            0,
+            Math.round(currentPlanted * (1 - turnoverRatio) + (emptySecCount * 0.35 * (w + 1) / 4))
+          );
+          const pct = Math.min(100, Math.round((estActive / secPanels.length) * 100));
+
+          const card = document.createElement("div");
+          card.className = "f-card";
+          card.innerHTML = `
+            <div style="font-size:11px;font-weight:700;">第${w + 1}週（${wStart}〜）</div>
+            <div style="font-size:16px;font-weight:800;margin-top:2px;">${pct}%</div>
+            <div class="bar-track"><div class="bar-fill" style="width:${pct}%;"></div></div>
+            <div style="font-size:11px;color:var(--muted);">約 ${estActive} / ${secPanels.length} 枚</div>
+          `;
+          barsEl.appendChild(card);
+        }
+      }
+
+      function buildDelimitedText(sep) {
+        const headers = ["列番号", "パネル番号", "区分", "状態", "ロット", "品種", "播種日", "定植日", "残存率(%)", "推定残存株数"];
+        const lines = [headers.join(sep)];
+        state.panels.forEach((p) => {
+          const ppp = getPlantsPerPanel(p.col, p.stage);
+          const est = p.status === "planted" ? Math.round(ppp * (Number(p.survRate || 100) / 100)) : 0;
+          lines.push([
+            p.col,
+            p.no,
+            p.stage === "p1" ? "1次(64穴)" : "2次(12株)",
+            p.status === "planted" ? "定植中" : "空き",
+            p.lot || "",
+            p.variety || "",
+            p.status === "planted" ? (p.sowingDate || "") : "",
+            p.status === "planted" ? p.plantedDate : "",
+            p.status === "planted" ? p.survRate : 0,
+            est
+          ].join(sep));
+        });
+        return lines.join("\n");
+      }
+
+      function renderExportPreview() {
+        document.getElementById("exportPreview").value = buildDelimitedText(",");
+      }
+
+      function escapeHtml(s) {
+        return String(s || "")
           .replace(/&/g, "&amp;")
           .replace(/</g, "&lt;")
           .replace(/>/g, "&gt;")
           .replace(/"/g, "&quot;");
       }
 
-      /* ----------------------------------------------------------------------
-         13. 全イベントリスナー登録（イベント委譲＋明示バインディングで100%動作保証）
-         ---------------------------------------------------------------------- */
-      function bindAllEvents() {
-        // 1) タブ切替（イベント委譲）
-        document.querySelector(".nav-tabs").addEventListener("click", function (e) {
-          const btn = e.target.closest(".tab-btn");
-          if (!btn) return;
-          const targetId = btn.dataset.tab;
-          switchTab(targetId);
-        });
-
-        // 2) クイック定植入力ボタン
-        document.getElementById("btnQuickGoPlant").addEventListener("click", function () {
-          switchTab("tab-plant");
-        });
-
-        // 3) ハウス図面 拡大/全体表示切替
-        document.getElementById("btnToggleZoom").addEventListener("click", function () {
-          const wrapper = document.getElementById("houseWrapper");
-          wrapper.classList.toggle("zoomed");
-          const isZoomed = wrapper.classList.contains("zoomed");
-          this.textContent = isZoomed ? "📱 1画面全体フィットに戻す" : "🔍 拡大/全体切替";
-        });
-
-        // 4) ハウス図面上のパネルタップ＆付帯設備タップ（イベント委譲）
-        document.getElementById("houseGrid").addEventListener("click", function (e) {
-          const cell = e.target.closest(".panel-cell");
-          if (cell) {
-            const col = Number(cell.dataset.col);
-            const no = Number(cell.dataset.no);
-            document.getElementById("selectedPanelHint").textContent = `選択中: ${col}列目 No.${no}`;
-            openPanelModal(col, no);
-            return;
-          }
-          const rack = e.target.closest(".facility-rack-area");
-          if (rack) {
-            switchTab("tab-lots");
-            showToast("育苗ラック・播種判断シミュレーターを開きました", "default");
-          }
-        });
-
-        // 5) 基準日変更
-        document.getElementById("baseDateInput").addEventListener("change", function () {
-          if (this.value) {
-            state.baseDate = this.value;
-            saveState();
-            updateDashboardAndViews();
-            showToast(`基準日を ${state.baseDate} に変更しました`, "default");
-          }
-        });
-
-        // 6) バッチ定植フォームの連動
-        document.getElementById("plantZone").addEventListener("change", function () {
-          populateColumnSelects();
-          document.getElementById("plantLotId").value = generateNextLotId(this.value);
-        });
-
-        ["plantStartCol", "plantStartNo", "plantCount", "plantActualPerPanel"].forEach(id => {
-          document.getElementById(id).addEventListener("input", updateBatchPreviewText);
-        });
-
-        // 「前回の続き位置を自動セット」ボタン
-        document.getElementById("btnContinueLast").addEventListener("click", function () {
-          const zone = document.getElementById("plantZone").value;
-          const last = state.lastBatch[zone] || { col: zone === "stage1" ? 1 : 3, no: 1 };
-          const cols = zone === "stage1" ? [1, 2] : [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
-
-          let nextCol = last.col;
-          let nextNo = last.no + 1;
-          if (nextNo > LANE_MAP[nextCol].maxPanels) {
-            const idx = cols.indexOf(nextCol);
-            if (idx >= 0 && idx + 1 < cols.length) {
-              nextCol = cols[idx + 1];
-              nextNo = 1;
-            } else {
-              nextCol = cols[0];
-              nextNo = 1;
-            }
-          }
-
-          document.getElementById("plantStartCol").value = String(nextCol);
-          document.getElementById("plantStartNo").value = String(nextNo);
-          document.getElementById("plantLotId").value = generateNextLotId(zone);
-          updateBatchPreviewText();
-          showToast(`前回の続き（${nextCol}列目 No.${nextNo}）をセットしました`, "success");
-        });
-
-        // バッチ定植登録実行
-        document.getElementById("batchPlantForm").addEventListener("submit", function (e) {
-          e.preventDefault();
-          const zone = document.getElementById("plantZone").value;
-          const startCol = Number(document.getElementById("plantStartCol").value);
-          const startNo = Number(document.getElementById("plantStartNo").value);
-          const count = Number(document.getElementById("plantCount").value);
-          const lotId = document.getElementById("plantLotId").value.trim() || generateNextLotId(zone);
-          const variety = document.getElementById("plantVariety").value;
-          const plantDate = document.getElementById("plantDate").value || state.baseDate;
-          const stdDays = Number(document.getElementById("plantStdDays").value || 21);
-          const actualPlants = Number(document.getElementById("plantActualPerPanel").value || 12);
-          const overwriteMode = document.getElementById("plantOverwriteMode").value;
-
-          const res = executeBatchPlanting(zone, startCol, startNo, count, {
-            lotId,
-            variety,
-            zone,
-            plantDate,
-            stdDays,
-            delayDays: 0,
-            actualPlants
-          }, overwriteMode);
-
-          updateDashboardAndViews();
-          document.getElementById("plantLotId").value = generateNextLotId(zone);
-          showToast(`${lotId} を ${res.placed}枚 定植登録しました（最終: ${res.lastPos.col}列 No.${res.lastPos.no}）`, "success");
-        });
-
-        // 7) 1次→2次 移植（定植移動）処理
-        document.getElementById("transplantLotSelect").addEventListener("change", updateTransplantHint);
-
-        document.getElementById("btnExecuteTransplant").addEventListener("click", function () {
-          const lotId = document.getElementById("transplantLotSelect").value;
-          if (!lotId) {
-            showToast("移植する1次定植ロットを選択してください", "warn");
-            return;
-          }
-
-          let totalPlants = 0;
-          let variety = "フリルレタス";
-          const keysToClear = [];
-
-          Object.entries(state.panels).forEach(([k, p]) => {
-            if (p && p.lotId === lotId && p.zone === "stage1") {
-              totalPlants += Number(p.actualPlants || 0);
-              variety = p.variety;
-              keysToClear.push(k);
-            }
-          });
-
-          if (keysToClear.length === 0) {
-            showToast("該当する1次パネルが見つかりません", "error");
-            return;
-          }
-
-          const neededPanels = Math.max(1, Math.ceil(totalPlants / 12));
-          const destCol = Number(document.getElementById("transplantDestCol").value);
-          const destNo = Number(document.getElementById("transplantDestNo").value);
-          const stdDays = Number(document.getElementById("transplantStdDays").value || 21);
-
-          // 元の1次パネルを空にする
-          keysToClear.forEach(k => { delete state.panels[k]; });
-
-          // 2次パネルへ展開
-          const res = executeBatchPlanting("stage2", destCol, destNo, neededPanels, {
-            lotId: `${lotId}-2次`,
-            variety,
-            zone: "stage2",
-            plantDate: state.baseDate,
-            stdDays,
-            delayDays: 0,
-            actualPlants: 12
-          }, "skip");
-
-          updateDashboardAndViews();
-          showToast(`${lotId}（${totalPlants}株）を2次ベッドへ ${res.placed}枚 移植完了しました`, "success");
-        });
-
-        // 8) ロット一覧テーブル操作（遅延日数 +/- ボタン & 一括収穫）（イベント委譲）
-        document.getElementById("lotTableBody").addEventListener("click", function (e) {
-          const delayBtn = e.target.closest("[data-lot-delay]");
-          if (delayBtn) {
-            const lotId = delayBtn.dataset.lotId;
-            const delta = Number(delayBtn.dataset.lotDelay);
-            Object.values(state.panels).forEach(p => {
-              if (p && p.lotId === lotId) {
-                p.delayDays = Number(p.delayDays || 0) + delta;
-              }
-            });
-            saveState();
-            updateDashboardAndViews();
-            showToast(`ロット ${lotId} の遅延日数を調整しました`, "default");
-            return;
-          }
-
-          const harvestBtn = e.target.closest("[data-lot-harvest]");
-          if (harvestBtn) {
-            const lotId = harvestBtn.dataset.lotHarvest;
-            let cleared = 0;
-            Object.entries(state.panels).forEach(([k, p]) => {
-              if (p && p.lotId === lotId) {
-                delete state.panels[k];
-                cleared++;
-              }
-            });
-            saveState();
-            updateDashboardAndViews();
-            showToast(`ロット ${lotId}（${cleared}枚）を収穫完了しベッドを空にしました`, "success");
-          }
-        });
-
-        // 9) シーズン・苗廃棄リスクシミュレーター入力連動
-        ["seasonMode", "nurseryStockPlants", "plannedSowPlants", "seedlingUnitCost"].forEach(id => {
-          document.getElementById(id).addEventListener("input", function () {
-            state.simSettings.seasonMode = document.getElementById("seasonMode").value;
-            state.simSettings.nurseryStockPlants = Number(document.getElementById("nurseryStockPlants").value || 0);
-            state.simSettings.plannedSowPlants = Number(document.getElementById("plannedSowPlants").value || 0);
-            state.simSettings.seedlingUnitCost = Number(document.getElementById("seedlingUnitCost").value || 18);
-            saveState();
-            updateDashboardAndViews();
-          });
-        });
-
-        // 10) モーダル内のイベント
-        document.getElementById("editStatus").addEventListener("change", function () {
-          document.getElementById("editOccupiedFields").style.display = this.value === "occupied" ? "block" : "none";
-        });
-
-        ["editPlantDate", "editStdDays", "editDelayDays"].forEach(id => {
-          document.getElementById(id).addEventListener("input", updateModalCalcSummary);
-        });
-
-        document.getElementById("btnCloseModal").addEventListener("click", closePanelModal);
-        document.getElementById("btnCancelModal").addEventListener("click", closePanelModal);
-        document.getElementById("panelModal").addEventListener("click", function (e) {
-          if (e.target === this) closePanelModal();
-        });
-
-        document.getElementById("btnSaveSinglePanel").addEventListener("click", function () {
-          const key = document.getElementById("editPanelKey").value;
-          const [colStr] = key.split("-");
-          const cfg = LANE_MAP[Number(colStr)];
-          const status = document.getElementById("editStatus").value;
-
-          if (status === "empty") {
-            delete state.panels[key];
-          } else {
-            state.panels[key] = {
-              lotId: document.getElementById("editLotId").value.trim() || generateNextLotId(cfg.zone),
-              variety: document.getElementById("editVariety").value,
-              zone: cfg.zone,
-              plantDate: document.getElementById("editPlantDate").value || state.baseDate,
-              stdDays: Number(document.getElementById("editStdDays").value || 21),
-              delayDays: Number(document.getElementById("editDelayDays").value || 0),
-              actualPlants: Number(document.getElementById("editActualPlants").value || cfg.capacityPerPanel)
-            };
-          }
-          saveState();
-          updateDashboardAndViews();
-          closePanelModal();
-          showToast(`${key.replace("-", "列 No.")} を更新しました`, "success");
-        });
-
-        document.getElementById("btnHarvestSinglePanel").addEventListener("click", function () {
-          const key = document.getElementById("editPanelKey").value;
-          delete state.panels[key];
-          saveState();
-          updateDashboardAndViews();
-          closePanelModal();
-          showToast(`${key.replace("-", "列 No.")} を収穫完了（空き）にしました`, "success");
-        });
-
-        // 11) CSV / TSV 出力・サンプル読込・リセット
-        document.getElementById("btnDownloadPanelsCsv").addEventListener("click", function () {
-          downloadCsvFile(`lettuce_panels_962_${state.baseDate}.csv`, buildPanelsExportRows(","));
-        });
-
-        document.getElementById("btnCopyPanelsTsv").addEventListener("click", function () {
-          copyTextToClipboard(buildPanelsExportRows("\t"), "全962枚データをTSV形式でコピーしました（スプレッドシートに貼り付け可能）");
-        });
-
-        document.getElementById("btnDownloadLotsCsv").addEventListener("click", function () {
-          downloadCsvFile(`lettuce_lots_${state.baseDate}.csv`, buildLotsExportRows(","));
-        });
-
-        document.getElementById("btnCopyLotsTsv").addEventListener("click", function () {
-          copyTextToClipboard(buildLotsExportRows("\t"), "ロット集計データをTSV形式でコピーしました");
-        });
-
-        document.getElementById("btnLoadSampleData").addEventListener("click", function () {
-          loadRealisticSampleData();
-          updateDashboardAndViews();
-          showToast("リアル稼働サンプルデータ（1次・2次ローテーション）を読込ました", "success");
-        });
-
-        document.getElementById("btnResetAllData").addEventListener("click", function () {
-          state.panels = {};
-          state.lastBatch = { stage1: { col: 1, no: 1 }, stage2: { col: 3, no: 1 } };
-          saveState();
-          updateDashboardAndViews();
-          showToast("全962枚のパネルをリセットしました", "warn");
-        });
+      function escapeAttr(s) {
+        return escapeHtml(s);
       }
 
-      function switchTab(targetId) {
-        document.querySelectorAll(".tab-btn").forEach(b => {
-          b.classList.toggle("active", b.dataset.tab === targetId);
-        });
-        document.querySelectorAll(".tab-panel").forEach(p => {
-          p.classList.toggle("active", p.id === targetId);
-        });
+      function renderAll() {
+        renderKPIs();
+        renderHouseMap();
+        renderLotsTable();
+        renderForecastAndSeed();
+        renderExportPreview();
       }
 
-      /* ----------------------------------------------------------------------
-         14. 初期化エントリーポイント
-         ---------------------------------------------------------------------- */
-      function initApp() {
-        const hasSaved = loadState();
-        if (!hasSaved) {
-          // 初回アクセス時は稼働イメージがすぐ分かるようサンプルデータを自動投入
-          loadRealisticSampleData();
+      document.getElementById("navTabs").addEventListener("click", (e) => {
+        const btn = e.target.closest(".tab-btn");
+        if (!btn) return;
+        const tab = btn.dataset.tab;
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${tab}`));
+      });
+
+      document.getElementById("colsGrid").addEventListener("click", (e) => {
+        const cell = e.target.closest(".panel-cell");
+        if (!cell) return;
+        handlePanelClick(cell.dataset.id);
+      });
+
+      document.getElementById("btnSetNextContinue").addEventListener("click", () => {
+        document.getElementById("inpCol").value = String(state.lastCursor.col);
+        document.getElementById("inpNo").value = String(state.lastCursor.no);
+        state.selectedId = `${state.lastCursor.col}-${state.lastCursor.no}`;
+        saveState();
+        renderHouseMap();
+        showToast(`続き位置（${state.lastCursor.col}列 No.${state.lastCursor.no}）をセットしました`);
+      });
+
+      document.getElementById("btnBatchPlant").addEventListener("click", batchPlant);
+      document.getElementById("btnTransplant1to2").addEventListener("click", transplant1to2);
+      document.getElementById("btnSaveSingle").addEventListener("click", saveSinglePanel);
+      document.getElementById("btnClearSingle").addEventListener("click", clearSinglePanel);
+
+      document.getElementById("btnAddLotRow").addEventListener("click", () => {
+        const code = `LOT-${new Date().toISOString().slice(5, 10).replace("-", "")}-${Object.keys(state.lots).length + 1}`;
+        const planted = todayISO();
+        state.lots[code] = { variety: "フリルレタス", sowingDate: addDaysISO(planted, -18), plantedDate: planted, baseDays: 42, delayDays: 0 };
+        saveState();
+        renderAll();
+        showToast(`${code} を追加しました`);
+      });
+
+      document.getElementById("lotsTableBody").addEventListener("change", (e) => {
+        const target = e.target;
+        const code = target.dataset.lot;
+        if (!code || !state.lots[code]) return;
+        if (target.classList.contains("lot-var")) state.lots[code].variety = target.value;
+        if (target.classList.contains("lot-sow")) state.lots[code].sowingDate = target.value;
+        if (target.classList.contains("lot-date")) state.lots[code].plantedDate = target.value;
+        if (target.classList.contains("lot-base")) state.lots[code].baseDays = Number(target.value || 42);
+        if (target.classList.contains("lot-delay")) state.lots[code].delayDays = Number(target.value || 0);
+        saveState();
+        renderAll();
+      });
+
+      document.getElementById("lotsTableBody").addEventListener("click", (e) => {
+        const btn = e.target.closest(".btn-del-lot");
+        if (!btn) return;
+        const code = btn.dataset.lot;
+        delete state.lots[code];
+        saveState();
+        renderAll();
+        showToast(`${code} を削除しました`);
+      });
+
+      ["inpBaseSowDate", "inpSeasonShiftDate", "inpNurseryDays", "inpPlannedSeed", "inpCycleDays"].forEach((id) => {
+        document.getElementById(id).addEventListener("change", renderForecastAndSeed);
+      });
+
+      document.getElementById("btnCopyTsv").addEventListener("click", async () => {
+        const tsv = buildDelimitedText("\t");
+        try {
+          await navigator.clipboard.writeText(tsv);
+          showToast("TSVをクリップボードにコピーしました");
+        } catch (err) {
+          document.getElementById("exportPreview").value = tsv;
+          showToast("プレビュー欄にTSVを表示しました（手動コピー可）");
         }
+      });
 
-        document.getElementById("baseDateInput").value = state.baseDate;
-        document.getElementById("plantDate").value = state.baseDate;
-        document.getElementById("seasonMode").value = state.simSettings.seasonMode;
-        document.getElementById("nurseryStockPlants").value = state.simSettings.nurseryStockPlants;
-        document.getElementById("plannedSowPlants").value = state.simSettings.plannedSowPlants;
-        document.getElementById("seedlingUnitCost").value = state.simSettings.seedlingUnitCost;
+      document.getElementById("btnDownloadCsv").addEventListener("click", () => {
+        const csv = "\uFEFF" + buildDelimitedText(",");
+        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `lettuce_panels_962_${todayISO()}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast("CSVをダウンロードしました");
+      });
 
-        populateColumnSelects();
-        document.getElementById("plantLotId").value = generateNextLotId("stage2");
+      document.getElementById("btnClearAllPanels").addEventListener("click", () => {
+        state.panels = buildEmptyPanels();
+        state.lots = {};
+        state.lastCursor = { col: 1, no: 1 };
+        state.selectedId = "1-1";
+        saveState();
+        renderAll();
+        showToast("全パネル・全ロットを空にしました");
+      });
 
-        buildHouseGridDOM();
-        bindAllEvents();
-        updateDashboardAndViews();
-      }
+      document.getElementById("btnResetDemo").addEventListener("click", () => {
+        state = createInitialState();
+        saveState();
+        initControls();
+        renderAll();
+        showToast("初期デモデータにリセットしました");
+      });
 
-      if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", initApp);
-      } else {
-        initApp();
-      }
+      initControls();
+      renderAll();
     })();
   </script>
 </body>

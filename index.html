@@ -226,7 +226,6 @@
       display: block;
     }
 
-    /* 32段分の高さを基準にし、1〜4列目（25段）の手前側（下側）に育苗スペースの空欄を残す */
     .cols-grid {
       min-width: 580px;
       width: 100%;
@@ -454,3 +453,404 @@
       background: #f8fafc;
       color: var(--muted);
       font-weight: 700;
+      position: sticky;
+      top: 0;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      max-height: 460px;
+    }
+
+    .pill {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .pill-ok { background: var(--primary-weak); color: var(--primary); }
+    .pill-warn { background: var(--warn-weak); color: var(--warn); }
+    .pill-danger { background: var(--danger-weak); color: var(--danger); }
+    .pill-info { background: var(--sec2); color: var(--sec2-b); }
+    .pill-muted { background: #e2e8f0; color: #475569; }
+
+    .forecast-bars {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .f-card {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 8px;
+      background: #fafafa;
+    }
+
+    .bar-track {
+      height: 8px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 6px 0 4px;
+    }
+
+    .bar-fill {
+      height: 100%;
+      background: var(--primary);
+    }
+
+    .toast {
+      position: fixed;
+      right: 14px;
+      bottom: 14px;
+      z-index: 50;
+      background: #111827;
+      color: #fff;
+      padding: 9px 14px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <h1>
+        水耕レタス ローテーション・稼働率・播種支援
+        <span class="badge">全16ベッド / 962枚（2列×縦25〜32段）</span>
+      </h1>
+      <nav class="nav-tabs" id="navTabs">
+        <button class="tab-btn active" data-tab="house">ハウス図面・定植</button>
+        <button class="tab-btn" data-tab="lots">ロット台帳・収穫予定</button>
+        <button class="tab-btn" data-tab="forecast">稼働率予測・播種判断</button>
+        <button class="tab-btn" data-tab="export">CSV/TSV出力・設定</button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="kpi-grid" id="kpiGrid"></section>
+
+    <section class="view active" id="view-house">
+      <div class="house-layout">
+        <div class="panel">
+          <div class="panel-title">
+            <span>ハウス全体図（左：16列目 → 右：1列目／上端が奥側・1〜4列手前が育苗側）</span>
+            <span style="font-size:11px; color:var(--muted);">1枚単位でタップ編集</span>
+          </div>
+          <div class="legend">
+            <span class="legend-item"><span class="swatch" style="background:var(--primary1);border-color:var(--primary1-b);"></span>1次定植（1〜2列）</span>
+            <span class="legend-item"><span class="swatch" style="background:var(--sec2);border-color:var(--sec2-b);"></span>2次定植（3〜16列）</span>
+            <span class="legend-item"><span class="swatch" style="background:var(--empty);border-color:var(--empty-b);"></span>空きパネル</span>
+            <span class="legend-item"><span class="swatch" style="outline:2px solid #f59e0b;"></span>選択中</span>
+          </div>
+
+          <div class="house-frame">
+            <div class="cols-header" id="colsHeader"></div>
+            <div class="cols-grid" id="colsGrid"></div>
+            <div class="bottom-facilities">
+              <div class="facility-entrance">出入口<br/>（左下）</div>
+              <div class="facility-spacer">通路・作業スペース</div>
+              <div class="facility-nursery">育苗ラック・養液タンク<br/>（1〜4列目手前側）</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">
+            <span>作業記録・定植・移植操作（1枚ごと管理）</span>
+            <button class="btn btn-warn" id="btnSetNextContinue">前回の続き位置をセット</button>
+          </div>
+
+          <div class="step-helper">
+            <strong>配置構造：</strong>各ベッド内は左右2列並び（1〜4列目：25段×2列＝50枚、5〜9列目・13〜16列目：32段×2列＝64枚、10〜12列目：31段×2列＝62枚）で表示しています。
+          </div>
+
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="inpLotSelect">登録済みロットから呼出</label>
+              <select id="inpLotSelect">
+                <option value="">（新規ロットを入力）</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="inpLot">ロットコード</label>
+              <input type="text" id="inpLot" value="LOT-2026-12A" />
+            </div>
+            <div class="form-group">
+              <label for="inpVariety">品種</label>
+              <input type="text" id="inpVariety" value="フリルレタス" />
+            </div>
+            <div class="form-group">
+              <label for="inpSowingDate">播種日</label>
+              <input type="date" id="inpSowingDate" />
+            </div>
+            <div class="form-group">
+              <label for="inpSowedPanels">播種箱/枚数（目安）</label>
+              <input type="number" id="inpSowedPanels" min="0" max="5000" value="4" />
+            </div>
+            <div class="form-group">
+              <label for="inpSeedsPerTray">1枚あたり粒数（例：300）</label>
+              <input type="number" id="inpSeedsPerTray" min="1" max="2000" value="300" />
+            </div>
+            <div class="form-group">
+              <label for="inpStage">作業区分（今回の定植段階）</label>
+              <select id="inpStage">
+                <option value="p1">1次定植（1〜2列）</option>
+                <option value="p2" selected>2次定植（3〜16列）</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="inpDate">今回の作業日（定植日）</label>
+              <input type="date" id="inpDate" />
+            </div>
+            <div class="form-group">
+              <label for="inpCol">開始ベッド（1〜16列）</label>
+              <select id="inpCol"></select>
+            </div>
+            <div class="form-group">
+              <label for="inpNo">開始パネル番号（No.1〜）</label>
+              <input type="number" id="inpNo" min="1" max="64" value="1" />
+            </div>
+            <div class="form-group">
+              <label for="inpCount">連続定植枚数（パネル枚数）</label>
+              <input type="number" id="inpCount" min="1" max="962" value="10" />
+            </div>
+            <div class="form-group">
+              <label for="inpSurvRate">残存率目安（%）</label>
+              <input type="number" id="inpSurvRate" min="0" max="100" value="100" />
+            </div>
+          </div>
+
+          <div class="btn-row">
+            <button class="btn" id="btnRegisterSowingOnly" style="border-color:var(--primary); color:var(--primary);">① 播種目安を登録</button>
+            <button class="btn btn-primary" id="btnBatchPlant">② 指定位置から連続定植</button>
+            <button class="btn btn-accent" id="btnTransplant1to2">1次→2次 移植展開</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="btnSaveSingle">選択パネル1枚を更新</button>
+            <button class="btn btn-danger" id="btnClearSingle">選択パネルを空きにする</button>
+          </div>
+
+          <div class="status-box" id="selectedInfo">
+            選択中パネル：未選択（図面のパネルをタップすると詳細が表示されます）
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="view-lots">
+      <div class="panel">
+        <div class="panel-title">
+          <span>ロット別 一覧・予測収穫日（1枚ごと管理ベース）</span>
+          <button class="btn btn-primary" id="btnAddLotRow">新規ロット行を追加</button>
+        </div>
+        <div class="table-wrap">
+          <table id="lotsTable">
+            <thead>
+              <tr>
+                <th>進捗</th>
+                <th>ロット</th>
+                <th>品種</th>
+                <th>播種日</th>
+                <th>播種枚数</th>
+                <th>1枚粒数</th>
+                <th>播種総粒数</th>
+                <th>1次定植日</th>
+                <th>2次定植日</th>
+                <th>2次基準日数</th>
+                <th>遅延(日)</th>
+                <th>予測収穫日</th>
+                <th>配置パネル(1次/2次)</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="lotsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="view-forecast">
+      <div class="panel">
+        <div class="panel-title">
+          <span>播種目安・季節移行／苗あふれ目安</span>
+        </div>
+        <div class="form-grid" style="grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));">
+          <div class="form-group">
+            <label for="inpTargetLotForecast">対象ロット</label>
+            <select id="inpTargetLotForecast"></select>
+          </div>
+          <div class="form-group">
+            <label for="inpBaseSowDate">基準播種日</label>
+            <input type="date" id="inpBaseSowDate" />
+          </div>
+          <div class="form-group">
+            <label for="inpSeasonShiftDate">季節移行日（目安）</label>
+            <input type="date" id="inpSeasonShiftDate" />
+          </div>
+          <div class="form-group">
+            <label for="inpNurseryDays">育苗日数（目安）</label>
+            <input type="number" id="inpNurseryDays" min="5" max="60" value="16" />
+          </div>
+          <div class="form-group">
+            <label for="inpPlannedSeed">対象播種粒数（目安）</label>
+            <input type="number" id="inpPlannedSeed" min="0" max="200000" value="1200" />
+          </div>
+          <div class="form-group">
+            <label for="inpCycleDays">2次ベッド回転日数（日）</label>
+            <input type="number" id="inpCycleDays" min="15" max="90" value="32" />
+          </div>
+        </div>
+        <div class="status-box" id="seedDecisionBox"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">
+          <span>向こう4週間の2次ベッド稼働率予測（3〜16列・全862枚）</span>
+        </div>
+        <div class="forecast-bars" id="forecastBars"></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-export">
+      <div class="panel">
+        <div class="panel-title">
+          <span>スプレッドシート用 CSV / TSV 出力</span>
+          <div class="btn-row" style="margin:0;">
+            <button class="btn btn-primary" id="btnCopyTsv">TSVをコピー（パネル一覧）</button>
+            <button class="btn btn-primary" id="btnCopyLotsTsv">ロット台帳TSVをコピー</button>
+            <button class="btn btn-accent" id="btnDownloadCsv">CSVファイルをダウンロード</button>
+            <button class="btn btn-danger" id="btnClearAllPanels">全パネル・全ロットを空にする</button>
+            <button class="btn" id="btnResetDemo">初期デモデータに戻す</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="exportPreview">出力プレビュー（全962パネルデータ）</label>
+          <textarea id="exportPreview" rows="12" readonly></textarea>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = "hydro_lettuce_prototype_962_staged_v9";
+      const MAX_ROWS = 32;
+
+      function getColCount(col) {
+        if (col >= 1 && col <= 4) return 50;
+        if (col >= 5 && col <= 9) return 64;
+        if (col >= 10 && col <= 12) return 62;
+        if (col >= 13 && col <= 16) return 64;
+        return 64;
+      }
+
+      function getColZoneLabel(col) {
+        return col <= 2 ? "1次(1〜2列)" : "2次(3〜16列)";
+      }
+
+      function todayISO() {
+        const now = new Date();
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, "0");
+        const d = String(now.getDate()).padStart(2, "0");
+        return y + "-" + m + "-" + d;
+      }
+
+      function parseDateSafe(iso) {
+        if (!iso || typeof iso !== "string") return null;
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+        if (!m) return null;
+        const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+        return isNaN(d.getTime()) ? null : d;
+      }
+
+      function formatDateSafe(d) {
+        if (!d || isNaN(d.getTime())) return "";
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, "0");
+        const day = String(d.getDate()).padStart(2, "0");
+        return y + "-" + m + "-" + day;
+      }
+
+      function addDaysISO(iso, days) {
+        const d = parseDateSafe(iso);
+        if (!d) return "";
+        d.setDate(d.getDate() + Number(days || 0));
+        return formatDateSafe(d);
+      }
+
+      function buildEmptyPanels() {
+        const panels = [];
+        for (let col = 1; col <= 16; col++) {
+          const count = getColCount(col);
+          for (let no = 1; no <= count; no++) {
+            panels.push({
+              id: col + "-" + no,
+              col: col,
+              no: no,
+              status: "empty",
+              stage: col <= 2 ? "p1" : "p2",
+              lot: "",
+              variety: "フリルレタス",
+              sowingDate: "",
+              firstPlantDate: "",
+              secondPlantDate: "",
+              survRate: 100
+            });
+          }
+        }
+        return panels;
+      }
+
+      function normalizeLotMeta(code, raw) {
+        const m = raw || {};
+        const sowedPanels = Math.max(0, Number(m.sowedPanels != null ? m.sowedPanels : 4));
+        const seedsPerTray = Math.max(1, Number(m.seedsPerTray != null ? m.seedsPerTray : 300));
+        return {
+          variety: m.variety || "フリルレタス",
+          sowingDate: m.sowingDate || "",
+          sowedPanels: sowedPanels,
+          seedsPerTray: seedsPerTray,
+          firstPlantDate: m.firstPlantDate || "",
+          secondPlantDate: m.secondPlantDate || "",
+          baseDays: Number(m.baseDays != null ? m.baseDays : 28),
+          delayDays: Number(m.delayDays != null ? m.delayDays : 0)
+        };
+      }
+
+      function createInitialState() {
+        const t = todayISO();
+        const sow1 = addDaysISO(t, -24);
+        const p1d1 = addDaysISO(t, -8);
+
+        const sow2 = addDaysISO(t, -38);
+        const p1d2 = addDaysISO(t, -22);
+        const p2d2 = addDaysISO(t, -10);
+
+        const sow3 = addDaysISO(t, -52);
+        const p1d3 = addDaysISO(t, -36);
+        const p2d3 = addDaysISO(t, -24);
+
+        const panels = buildEmptyPanels();
+        for (let i = 0; i < panels.length; i++) {
+          const p = panels[i];
+          if (p.col === 1 && p.no <= 18) {
+            p.status = "planted";
+            p.stage = "p1";
+            p.lot = "LOT-1123";
+            p.sowingDate = sow1;
+            p.firstPlantDate = p1d1;

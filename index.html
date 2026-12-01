@@ -193,7 +193,7 @@
       display: inline-block;
     }
 
-    /* 1画面で見渡せるコンパクトなハウス図面（全16列：左=16列目 → 右=1列目） */
+    /* 1画面で見渡せるコンパクトなハウス図面（全16列：左=16列目 → 右=1列目／上端揃えで1〜4列目下側に育苗スペース確保） */
     .house-frame {
       border: 2px solid #334155;
       border-radius: 10px;
@@ -226,7 +226,8 @@
       display: grid;
       grid-template-columns: repeat(16, minmax(0, 1fr));
       gap: 2px;
-      align-items: end;
+      align-items: start;
+      min-height: 520px;
     }
 
     .bed-col {
@@ -273,7 +274,7 @@
       display: grid;
       grid-template-columns: repeat(16, minmax(0, 1fr));
       gap: 2px;
-      margin-top: 6px;
+      margin-top: 8px;
       align-items: stretch;
     }
 
@@ -685,14 +686,8 @@
 
   <script>
     (function () {
-      const STORAGE_KEY = "hydro_lettuce_prototype_962_exact_v1";
+      const STORAGE_KEY = "hydro_lettuce_prototype_962_topalign_v2";
 
-      // 正確なベッド構成（全16列・合計962枚）：
-      // 1〜4列目：50枚 × 4列 = 200枚（1〜2列目は1次定植64穴、3〜4列目は2次定植12株）
-      // 5〜9列目：64枚 × 5列 = 320枚（2次定植12株）
-      // 10〜12列目：62枚 × 3列 = 186枚（2次定植12株）
-      // 13〜16列目：64枚 × 4列 = 256枚（2次定植12株）
-      // 合計：200 + 320 + 186 + 256 = 962枚
       function getColCount(col) {
         if (col >= 1 && col <= 4) return 50;
         if (col >= 5 && col <= 9) return 64;
@@ -860,9 +855,9 @@
       }
 
       function renderKPIs() {
-        const totalPanels = state.panels.length; // 962
+        const totalPanels = state.panels.length;
         const plantedPanels = state.panels.filter((p) => p.status === "planted");
-        const secPanels = state.panels.filter((p) => p.col >= 3); // 862枚
+        const secPanels = state.panels.filter((p) => p.col >= 3);
         const secPlanted = secPanels.filter((p) => p.status === "planted");
         const utilPct = Math.round((secPlanted.length / secPanels.length) * 100);
 

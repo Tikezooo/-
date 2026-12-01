@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lettuce-manager-v5';
+const CACHE_NAME = 'lettuce-manager-v６';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',

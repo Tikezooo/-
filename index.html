@@ -23,7 +23,7 @@
       --sec2: #dbeafe;
       --sec2-b: #2563eb;
       --empty: #f8fafc;
-      --empty-b: #cbd5e1;
+      --empty-b: #94a3b8;
       --radius: 12px;
     }
 
@@ -243,7 +243,8 @@
 
     .panel-cell {
       width: 100%;
-      min-width: 0;
+      min-width: 6px;
+      min-height: 7px;
       height: 7px;
       border-radius: 1.5px;
       border: 0.5px solid var(--empty-b);
@@ -360,9 +361,7 @@
       margin-top: 8px;
     }
 
-    button {
-      font-family: inherit;
-    }
+    button { font-family: inherit; }
 
     .btn {
       border: 1px solid var(--line);
@@ -661,4 +660,189 @@
         <div class="panel-title">
           <span>季節移行パラメータ・苗廃棄リスク計算</span>
         </div>
-        <div class="form-grid" style="grid-template-columns: repeat(auto-fit, minmax(170px
+        <div class="form-grid" style="grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));">
+          <div class="form-group">
+            <label for="inpBaseSowDate">基準播種日（今回播種日）</label>
+            <input type="date" id="inpBaseSowDate" />
+          </div>
+          <div class="form-group">
+            <label for="inpSeasonShiftDate">季節移行日（夏型→冬型 等）</label>
+            <input type="date" id="inpSeasonShiftDate" />
+          </div>
+          <div class="form-group">
+            <label for="inpNurseryDays">育苗日数（播種〜1次/定植可能）</label>
+            <input type="number" id="inpNurseryDays" min="5" max="60" value="16" />
+          </div>
+          <div class="form-group">
+            <label for="inpPlannedSeed">今回播種予定 株数</label>
+            <input type="number" id="inpPlannedSeed" min="0" max="50000" value="1200" />
+          </div>
+          <div class="form-group">
+            <label for="inpCycleDays">2次ベッド回転日数（日）</label>
+            <input type="number" id="inpCycleDays" min="15" max="90" value="32" />
+          </div>
+        </div>
+        <div class="status-box" id="seedDecisionBox"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">
+          <span>向こう4週間の2次ベッド稼働率予測（全862枚：3〜16列）</span>
+        </div>
+        <div class="forecast-bars" id="forecastBars"></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-export">
+      <div class="panel">
+        <div class="panel-title">
+          <span>スプレッドシート用 CSV / TSV 出力</span>
+          <div class="btn-row" style="margin:0;">
+            <button class="btn btn-primary" id="btnCopyTsv">TSVをコピー（パネル一覧）</button>
+            <button class="btn btn-primary" id="btnCopyLotsTsv">ロット台帳TSVをコピー</button>
+            <button class="btn btn-accent" id="btnDownloadCsv">CSVファイルをダウンロード</button>
+            <button class="btn btn-danger" id="btnClearAllPanels">全パネル・全ロットを空にする</button>
+            <button class="btn" id="btnResetDemo">初期デモデータに戻す</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="exportPreview">出力プレビュー（全962パネルデータ）</label>
+          <textarea id="exportPreview" rows="12" readonly></textarea>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = "hydro_lettuce_prototype_962_staged_v7";
+
+      function getColCount(col) {
+        if (col >= 1 && col <= 4) return 50;
+        if (col >= 5 && col <= 9) return 64;
+        if (col >= 10 && col <= 12) return 62;
+        if (col >= 13 && col <= 16) return 64;
+        return 64;
+      }
+
+      function getColZoneLabel(col) {
+        return col <= 2 ? "1次64穴" : "2次12株";
+      }
+
+      function getPlantsPerPanel(col, stage) {
+        if (stage === "p1" || col <= 2) return 64;
+        return 12;
+      }
+
+      function todayISO() {
+        const now = new Date();
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, "0");
+        const d = String(now.getDate()).padStart(2, "0");
+        return `${y}-${m}-${d}`;
+      }
+
+      function parseDateSafe(iso) {
+        if (!iso || typeof iso !== "string") return null;
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+        if (!m) return null;
+        const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+        return isNaN(d.getTime()) ? null : d;
+      }
+
+      function formatDateSafe(d) {
+        if (!d || isNaN(d.getTime())) return "";
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, "0");
+        const day = String(d.getDate()).padStart(2, "0");
+        return `${y}-${m}-${day}`;
+      }
+
+      function addDaysISO(iso, days) {
+        const d = parseDateSafe(iso);
+        if (!d) return "";
+        d.setDate(d.getDate() + Number(days || 0));
+        return formatDateSafe(d);
+      }
+
+      function diffDaysISO(startIso, endIso) {
+        const s = parseDateSafe(startIso);
+        const e = parseDateSafe(endIso);
+        if (!s || !e) return null;
+        return Math.round((e.getTime() - s.getTime()) / 86400000);
+      }
+
+      function buildEmptyPanels() {
+        const panels = [];
+        for (let col = 1; col <= 16; col++) {
+          const count = getColCount(col);
+          for (let no = 1; no <= count; no++) {
+            panels.push({
+              id: `${col}-${no}`,
+              col,
+              no,
+              status: "empty",
+              stage: col <= 2 ? "p1" : "p2",
+              lot: "",
+              variety: "フリルレタス",
+              sowingDate: "",
+              firstPlantDate: "",
+              secondPlantDate: "",
+              survRate: 100
+            });
+          }
+        }
+        return panels;
+      }
+
+      function createInitialState() {
+        const t = todayISO();
+        const sow1 = addDaysISO(t, -24);
+        const p1d1 = addDaysISO(t, -8);
+
+        const sow2 = addDaysISO(t, -38);
+        const p1d2 = addDaysISO(t, -22);
+        const p2d2 = addDaysISO(t, -10);
+
+        const sow3 = addDaysISO(t, -52);
+        const p1d3 = addDaysISO(t, -36);
+        const p2d3 = addDaysISO(t, -24);
+
+        const panels = buildEmptyPanels();
+        panels.forEach((p) => {
+          if (p.col === 1 && p.no <= 24) {
+            p.status = "planted";
+            p.stage = "p1";
+            p.lot = "LOT-1123";
+            p.sowingDate = sow1;
+            p.firstPlantDate = p1d1;
+            p.secondPlantDate = "";
+            p.survRate = 96;
+          } else if (p.col === 3 && p.no <= 30) {
+            p.status = "planted";
+            p.stage = "p2";
+            p.lot = "LOT-1109";
+            p.sowingDate = sow2;
+            p.firstPlantDate = p1d2;
+            p.secondPlantDate = p2d2;
+            p.survRate = 94;
+          } else if (p.col === 9 && p.no <= 40) {
+            p.status = "planted";
+            p.stage = "p2";
+            p.lot = "LOT-1026";
+            p.sowingDate = sow3;
+            p.firstPlantDate = p1d3;
+            p.secondPlantDate = p2d3;
+            p.survRate = 92;
+          }
+        });
+
+        return {
+          panels,
+          lots: {
+            "LOT-1201": { variety: "フリルレタス", sowingDate: t, firstPlantDate: "", secondPlantDate: "", baseDays: 28, delayDays: 0 },
+            "LOT-1123": { variety: "フリルレタス", sowingDate: sow1, firstPlantDate: p1d1, secondPlantDate: "", baseDays: 28, delayDays: 0 },
+            "LOT-1109": { variety: "フリルレタス", sowingDate: sow2, firstPlantDate: p1d2, secondPlantDate: p2d2, baseDays: 28, delayDays: 1 },
+            "LOT-1026": { variety: "フリルレタス", sowingDate: sow3, firstPlantDate: p1d3, secondPlantDate: p2d3, baseDays:
